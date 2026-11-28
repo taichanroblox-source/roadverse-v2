@@ -1,21 +1,21 @@
 export type Node={x:number;y:number;z:number;vx:number;vy:number;vz:number;mass:number};
 export type Beam={a:number;b:number;rest:number;original:number; stiffness:number; damping:number; strain:number;broken:boolean};
-export type Wheel={mount:number;x:number;y:number;z:number;vy:number;spin:number;load:number;compression:number;grounded:boolean};
+export type Wheel={mount:number;x:number;y:number;z:number;vy:number;spin:number;load:number;compression:number;grounded:boolean;angle:number};
 export class SoftBody {
  throttle=0; brake=0; steer=0; steerTarget=0; throttleTarget=0; rpm=800; gear=1; speed=0;
  nodes:Node[]=[]; beams:Beam[]=[]; wheels:Wheel[]=[];
  reset(){this.nodes=[];this.beams=[];this.wheels=[];this.rpm=800;this.gear=1;this.speed=0;this.steer=0;this.steerTarget=0;this.throttleTarget=0;this.throttle=0;this.brake=0;
  for(let s=0;s<7;s++)for(let h=0;h<2;h++)for(let w=0;w<3;w++){
  const z=(s-3)*.8; const width=s===0||s===6?.78:.95;
- this.nodes.push({x:(w-1)*width,y:1.4+h*(s>=2&&s<=4?1.1:.55),z,vx:0,vy:0,vz:0,mass:h===0?65:25});
+ this.nodes.push({x:(w-1)*width,y:.72+h*(s>=2&&s<=4?1.1:.55),z,vx:0,vy:0,vz:0,mass:h===0?65:25});
  }
  for(let a=0;a<this.nodes.length;a++)for(let b=a+1;b<this.nodes.length;b++){
  const p=this.nodes[a],q=this.nodes[b];if(Math.abs(p.z-q.z)>.81)continue;
  const l=Math.hypot(q.x-p.x,q.y-p.y,q.z-p.z);if(l>2.3)continue;
- const k=p.y<1.5&&q.y<1.5?180000:85000;
+ const k=a%6<3&&b%6<3?180000:85000;
  this.beams.push({a,b,rest:l,original:l,stiffness:k,damping:2*.65*Math.sqrt(k/(1/p.mass+1/q.mass)),strain:0,broken:false});
  }
- for(const mount of [6,8,30,32]){const n=this.nodes[mount];this.wheels.push({mount,x:n.x,y:n.y-.48,z:n.z,vy:0,spin:0,load:0,compression:0,grounded:false});}
+ for(const mount of [6,8,30,32]){const n=this.nodes[mount];this.wheels.push({mount,x:n.x,y:n.y-.48,z:n.z,vy:0,spin:0,load:0,compression:0,grounded:false,angle:0});}
  }
  constructor(){this.reset()}
  step(dt:number){const sub=dt/8;for(let i=0;i<8;i++)this.integrate(sub);}
@@ -58,18 +58,27 @@ export class SoftBody {
  w.grounded=w.y<=radius;
  w.load=0;
  if(w.grounded){w.load=Math.max(0,-w.vy*mass/dt);w.y=radius;w.vy=0;
- const angle=yaw+(w.mount>=30?this.steer*.48/(1+Math.abs(this.speed)*.09):0),sx=Math.sin(angle),sz=Math.cos(angle);
+ const center=this.steer*.55/(1+Math.abs(this.speed)*.045);
+ const radiusTurn=3.2/Math.max(.0001,Math.abs(Math.tan(center)));
+ const inner=(w.mount===32&&center>0)||(w.mount===30&&center<0);
+ w.angle=w.mount>=30?Math.sign(center)*Math.atan(3.2/Math.max(.5,radiusTurn+(inner?-.95:.95))):0;
+ const angle=yaw+w.angle,sx=Math.sin(angle),sz=Math.cos(angle);
  const forward=n.vx*sx+n.vz*sz,lateral=n.vx*sz-n.vz*sx;
  const limit=w.load*.9;
  const drive=w.mount<30?this.throttle*(220+130*Math.sin(Math.min(Math.PI,this.rpm/6500*Math.PI)))*ratios[this.gear-1]*3.1/(2*radius):0;
  const braking=Math.min(Math.abs(forward)*n.mass/dt,this.brake*limit);
- let longitudinal=drive-Math.sign(forward)*braking-forward*35;
- let side=-lateral*1800;
+ let longitudinal=drive-Math.sign(forward)*braking-forward*18-Math.sign(forward)*Math.min(Math.abs(forward)*150,w.load*.012);
+ const slip=Math.atan2(lateral,Math.max(1,Math.abs(forward)));
+ let side=-limit*Math.tanh(5*slip);
  const scale=Math.min(1,limit/Math.max(1,Math.hypot(longitudinal,side)));
  longitudinal*=scale;side*=scale;
- n.vx+=(sx*longitudinal+sz*side)*dt/n.mass;n.vz+=(sz*longitudinal-sx*side)*dt/n.mass;
+ // Apply tire forces across the suspension attachment and adjacent chassis nodes.
+ const mounts=[w.mount,w.mount+(w.mount%6===0?1:-1),w.mount+3];
+ const weights=[.6,.25,.15];
+ for(let i=0;i<mounts.length;i++){const a=this.nodes[mounts[i]];a.vx+=(sx*longitudinal+sz*side)*dt*weights[i]/a.mass;a.vz+=(sz*longitudinal-sx*side)*dt*weights[i]/a.mass;}
  w.spin+=forward/radius*dt;
  }
+ if(!w.grounded)w.angle=w.mount>=30?this.steer*.55/(1+Math.abs(this.speed)*.045):0;
  w.compression=compression;
  }
  }
