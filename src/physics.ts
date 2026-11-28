@@ -64,7 +64,7 @@ export class SoftBody {
  if(this.throttleTarget&&this.speed>-.15)this.reversing=false;
  const directionBrake=(this.reverseTarget&&!this.reversing)||(this.throttleTarget&&this.reversing);
  const pedal=directionBrake?0:this.reversing?this.reverseTarget:this.throttleTarget;
- this.throttle+=(pedal-this.throttle)*Math.min(1,dt*2.5);
+ this.throttle+=(pedal-this.throttle)*Math.min(1,dt*1.5);
  const coasting=!this.throttleTarget&&!this.reverseTarget;
  const brake=Math.max(this.brake,directionBrake?1:0,coasting?.18:0);
  const ratios=[3.6,2.2,1.5,1.1,.85,.65];
@@ -90,7 +90,9 @@ export class SoftBody {
  const angle=yaw+w.angle,sx=Math.sin(angle),sz=Math.cos(angle);
  const forward=n.vx*sx+n.vz*sz,lateral=n.vx*sz-n.vz*sx;
  const limit=w.load*1.05;
- const drive=w.mount<30&&!coasting?(this.reversing?-1:1)*(1-brake)*this.throttle*(220+130*Math.sin(Math.min(Math.PI,this.rpm/6500*Math.PI)))*ratios[this.gear-1]*3.1/(2*radius):0;
+ const speedLimit=this.reversing?5:22.22;
+ const powerScale=.55*Math.max(0,Math.min(1,(speedLimit-Math.abs(this.speed))/3));
+ const drive=w.mount<30&&!coasting?powerScale*(this.reversing?-1:1)*(1-brake)*this.throttle*(220+130*Math.sin(Math.min(Math.PI,this.rpm/6500*Math.PI)))*ratios[this.gear-1]*3.1/(2*radius):0;
  const braking=Math.min(Math.abs(forward)*n.mass/dt,brake*limit);
  let longitudinal=drive-Math.sign(forward)*braking-forward*18-Math.sign(forward)*Math.min(Math.abs(forward)*150,w.load*.012);
  // Blend low-speed static grip with a load-limited cornering stiffness model.
