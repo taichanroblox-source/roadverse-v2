@@ -9,4 +9,5 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: node --experimental-strip-types --test tests/physics.test.mjs
       - run: npm run build
