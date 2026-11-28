@@ -2,9 +2,9 @@ export type Node={x:number;y:number;z:number;vx:number;vy:number;vz:number;mass:
 export type Beam={a:number;b:number;rest:number;original:number; stiffness:number; damping:number; strain:number;broken:boolean};
 export type Wheel={mount:number;x:number;y:number;z:number;vy:number;spin:number;load:number;compression:number;grounded:boolean;angle:number};
 export class SoftBody {
- throttle=0; brake=0; steer=0; steerTarget=0; throttleTarget=0; rpm=800; gear=1; speed=0;
+ reverseTarget=0; reversing=false; throttle=0; brake=0; steer=0; steerTarget=0; throttleTarget=0; rpm=800; gear=1; speed=0;
  nodes:Node[]=[]; beams:Beam[]=[]; wheels:Wheel[]=[];
- reset(){this.nodes=[];this.beams=[];this.wheels=[];this.rpm=800;this.gear=1;this.speed=0;this.steer=0;this.steerTarget=0;this.throttleTarget=0;this.throttle=0;this.brake=0;
+ reset(){this.nodes=[];this.beams=[];this.wheels=[];this.reverseTarget=0;this.reversing=false;this.rpm=800;this.gear=1;this.speed=0;this.steer=0;this.steerTarget=0;this.throttleTarget=0;this.throttle=0;this.brake=0;
  for(let s=0;s<7;s++)for(let h=0;h<2;h++)for(let w=0;w<3;w++){
  const z=(s-3)*.8; const width=s===0||s===6?.78:.95;
  this.nodes.push({x:(w-1)*width,y:.72+h*(s>=2&&s<=4?1.1:.55),z,vx:0,vy:0,vz:0,mass:h===0?65:25});
@@ -53,10 +53,15 @@ export class SoftBody {
  const fx=Math.sin(yaw),fz=Math.cos(yaw);
  this.speed=this.nodes.reduce((s,n)=>s+n.vx*fx+n.vz*fz,0)/this.nodes.length;
  this.steer+=(this.steerTarget-this.steer)*Math.min(1,dt*3.5);
- this.throttle+=(this.throttleTarget-this.throttle)*Math.min(1,dt*2.5);
+ if(this.reverseTarget&&this.speed<.15)this.reversing=true;
+ if(this.throttleTarget&&this.speed>-.15)this.reversing=false;
+ const directionBrake=(this.reverseTarget&&!this.reversing)||(this.throttleTarget&&this.reversing);
+ const pedal=directionBrake?0:this.reversing?this.reverseTarget:this.throttleTarget;
+ this.throttle+=(pedal-this.throttle)*Math.min(1,dt*2.5);
+ const brake=Math.max(this.brake,directionBrake?1:0);
  const ratios=[3.6,2.2,1.5,1.1,.85,.65];
  this.rpm=Math.max(800,Math.abs(this.speed)/.34*60/(2*Math.PI)*ratios[this.gear-1]*3.1);
- if(this.rpm>5200&&this.gear<6)this.gear++;else if(this.rpm<1500&&this.gear>1)this.gear--;
+ if(this.reversing)this.gear=1;else if(this.rpm>5200&&this.gear<6)this.gear++;else if(this.rpm<1500&&this.gear>1)this.gear--;
  for(const w of this.wheels){
  const n=this.nodes[w.mount];const radius=.34,rest=.48,mass=35;
  w.x=n.x;w.z=n.z;
@@ -77,8 +82,8 @@ export class SoftBody {
  const angle=yaw+w.angle,sx=Math.sin(angle),sz=Math.cos(angle);
  const forward=n.vx*sx+n.vz*sz,lateral=n.vx*sz-n.vz*sx;
  const limit=w.load*1.05;
- const drive=w.mount<30?(1-this.brake)*this.throttle*(220+130*Math.sin(Math.min(Math.PI,this.rpm/6500*Math.PI)))*ratios[this.gear-1]*3.1/(2*radius):0;
- const braking=Math.min(Math.abs(forward)*n.mass/dt,this.brake*limit);
+ const drive=w.mount<30?(this.reversing?-1:1)*(1-brake)*this.throttle*(220+130*Math.sin(Math.min(Math.PI,this.rpm/6500*Math.PI)))*ratios[this.gear-1]*3.1/(2*radius):0;
+ const braking=Math.min(Math.abs(forward)*n.mass/dt,brake*limit);
  let longitudinal=drive-Math.sign(forward)*braking-forward*18-Math.sign(forward)*Math.min(Math.abs(forward)*150,w.load*.012);
  // Blend low-speed static grip with a load-limited cornering stiffness model.
  const slip=Math.atan2(lateral,Math.max(.25,Math.abs(forward)));
