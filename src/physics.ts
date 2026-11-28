@@ -83,7 +83,7 @@ export class SoftBody {
  w.grounded=w.y<=radius;
  w.load=0;
  if(w.grounded){w.load=Math.max(0,-w.vy*mass/dt);w.y=radius;w.vy=0;
- const center=this.steer*Math.min(.65,Math.atan(3.2*7/Math.max(1,this.speed*this.speed)));
+ const center=this.steer*Math.min(.65,Math.atan(3.2*8/Math.max(1,this.speed*this.speed))+.12);
  const radiusTurn=3.2/Math.max(.0001,Math.abs(Math.tan(center)));
  const inner=(w.mount===32&&center>0)||(w.mount===30&&center<0);
  w.angle=w.mount>=30?Math.sign(center)*Math.atan(3.2/Math.max(.5,radiusTurn+(inner?-.95:.95))):0;
@@ -106,7 +106,7 @@ export class SoftBody {
  for(let i=0;i<mounts.length;i++){const a=this.nodes[mounts[i]];a.vx+=(sx*longitudinal+sz*side)*dt*weights[i]/a.mass;a.vz+=(sz*longitudinal-sx*side)*dt*weights[i]/a.mass;}
  w.spin+=forward/radius*dt;
  }
- if(!w.grounded)w.angle=w.mount>=30?this.steer*Math.min(.55,Math.atan(3.2*6/Math.max(1,this.speed*this.speed))):0;
+ if(!w.grounded)w.angle=w.mount>=30?this.steer*Math.min(.65,Math.atan(3.2*8/Math.max(1,this.speed*this.speed))+.12):0;
  w.compression=compression;
  }
  // Bicycle-model inspired yaw and sideslip assistance, applied as velocity impulses.
@@ -120,7 +120,7 @@ export class SoftBody {
  const delta=(this.wheels[2].angle+this.wheels[3].angle)*.5;
  const targetYaw=v*Math.tan(delta)/3.2;
  const targetLat=v*Math.tan(delta)*.5;
- const dyaw=(targetYaw-momentum/Math.max(1,inertia))*Math.min(1,dt*35);
+ const dyaw=(targetYaw-momentum/Math.max(1,inertia))*Math.min(1,dt*65);
  const dlat=(targetLat-lat)*Math.min(1,dt*25);
  for(const n of this.nodes){n.vx+=fz*dlat+(n.z-cz)*dyaw;n.vz-=fx*dlat+(n.x-cx)*dyaw;}
  if(coasting&&Math.abs(v)<.12&&Math.abs(lat)<.12){for(const n of this.nodes){n.vx*=Math.max(0,1-dt*20);n.vz*=Math.max(0,1-dt*20);}}
