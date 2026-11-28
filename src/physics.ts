@@ -83,7 +83,7 @@ export class SoftBody {
  w.grounded=w.y<=radius;
  w.load=0;
  if(w.grounded){w.load=Math.max(0,-w.vy*mass/dt);w.y=radius;w.vy=0;
- const center=this.steer*Math.min(.55,Math.atan(3.2*4/Math.max(1,this.speed*this.speed)));
+ const center=this.steer*Math.min(.55,Math.atan(3.2*6/Math.max(1,this.speed*this.speed)));
  const radiusTurn=3.2/Math.max(.0001,Math.abs(Math.tan(center)));
  const inner=(w.mount===32&&center>0)||(w.mount===30&&center<0);
  w.angle=w.mount>=30?Math.sign(center)*Math.atan(3.2/Math.max(.5,radiusTurn+(inner?-.95:.95))):0;
@@ -106,19 +106,27 @@ export class SoftBody {
  for(let i=0;i<mounts.length;i++){const a=this.nodes[mounts[i]];a.vx+=(sx*longitudinal+sz*side)*dt*weights[i]/a.mass;a.vz+=(sz*longitudinal-sx*side)*dt*weights[i]/a.mass;}
  w.spin+=forward/radius*dt;
  }
- if(!w.grounded)w.angle=w.mount>=30?this.steer*Math.min(.55,Math.atan(3.2*4/Math.max(1,this.speed*this.speed))):0;
+ if(!w.grounded)w.angle=w.mount>=30?this.steer*Math.min(.55,Math.atan(3.2*6/Math.max(1,this.speed*this.speed))):0;
  w.compression=compression;
  }
- // Stability assist: damp chassis sideslip, retaining the yaw velocity of a normal turn.
+ // Bicycle-model inspired yaw and sideslip assistance, applied as velocity impulses.
  if(this.wheels.filter(w=>w.grounded).length>=3){
- const total=this.nodes.reduce((s,n)=>s+n.mass,0);
- const lateral=this.nodes.reduce((s,n)=>s+(n.vx*fz-n.vz*fx)*n.mass,0)/total;
- const target=this.speed*Math.tan(this.wheels[2].angle)*.45;
- const correction=(lateral-target)*Math.min(1,dt*5);
- for(const n of this.nodes){n.vx-=fz*correction;n.vz+=fx*correction;}
- if(coasting&&Math.abs(this.speed)<.12&&Math.abs(lateral)<.12){for(const n of this.nodes){n.vx*=Math.max(0,1-dt*20);n.vz*=Math.max(0,1-dt*20);}}
+ const mass=this.nodes.reduce((s,n)=>s+n.mass,0);
+ let cx=0,cz=0,vx=0,vz=0;
+ for(const n of this.nodes){cx+=n.x*n.mass/mass;cz+=n.z*n.mass/mass;vx+=n.vx*n.mass/mass;vz+=n.vz*n.mass/mass;}
+ let inertia=0,momentum=0;
+ for(const n of this.nodes){const x=n.x-cx,z=n.z-cz;inertia+=n.mass*(x*x+z*z);momentum+=n.mass*(z*(n.vx-vx)-x*(n.vz-vz));}
+ const v=vx*fx+vz*fz,lat=vx*fz-vz*fx;
+ const delta=(this.wheels[2].angle+this.wheels[3].angle)*.5;
+ const targetYaw=v*Math.tan(delta)/3.2;
+ const targetLat=v*Math.tan(delta)*.5;
+ const dyaw=(targetYaw-momentum/Math.max(1,inertia))*Math.min(1,dt*8);
+ const dlat=(targetLat-lat)*Math.min(1,dt*8);
+ for(const n of this.nodes){n.vx+=fz*dlat+(n.z-cz)*dyaw;n.vz-=fx*dlat+(n.x-cx)*dyaw;}
+ if(coasting&&Math.abs(v)<.12&&Math.abs(lat)<.12){for(const n of this.nodes){n.vx*=Math.max(0,1-dt*20);n.vz*=Math.max(0,1-dt*20);}}
  }
  }
+ 
  private contactBox(n:Node){
  const lo=[2.92,.0,-1.58],hi=[4.08,1.58,1.58],v=[n.x,n.y,n.z];
  if(v.some((x,i)=>x<=lo[i]||x>=hi[i]))return;
