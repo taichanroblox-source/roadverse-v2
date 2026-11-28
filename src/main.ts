@@ -1,4 +1,5 @@
-import {Engine,Scene,ArcRotateCamera,Vector3,HemisphericLight,MeshBuilder,StandardMaterial,Color3,Color4,Quaternion,TransformNode,PBRMaterial,UniversalCamera,DirectionalLight,ShadowGenerator,DefaultRenderingPipeline,DynamicTexture} from "@babylonjs/core";
+import "@babylonjs/loaders/glTF";
+import {Engine,Scene,ArcRotateCamera,Vector3,HemisphericLight,MeshBuilder,StandardMaterial,Color3,Color4,Quaternion,TransformNode,PBRMaterial,SceneLoader,UniversalCamera,DirectionalLight,ShadowGenerator,DefaultRenderingPipeline,DynamicTexture} from "@babylonjs/core";
 import {SoftBody} from "./physics";import "./style.css";
 const canvas=document.querySelector<HTMLCanvasElement>("#view")!;
 const engine=new Engine(canvas,true);const scene=new Scene(engine);scene.clearColor=new Color4(.12,.16,.21,1);
@@ -30,6 +31,22 @@ part("roof",0,1.13,-.15,1.57,.12,1.8,paint);
 const lamp=new PBRMaterial("lamp",scene);lamp.emissiveColor=new Color3(.8,.8,.75);
 const tail=new PBRMaterial("tail",scene);tail.emissiveColor=new Color3(.6,.025,.02);
 for(const x of [-.65,.65]){part("headlight",x,.36,2.43,.43,.12,.05,lamp);part("tail light",x,.36,-2.43,.43,.12,.05,tail);}
+const imported=new TransformNode("externalCar",scene);imported.parent=shell;
+let modelState="Loading external car…";
+const fallback=shell.getChildMeshes();
+SceneLoader.ImportMeshAsync("","/models/","CarConcept.glb",scene).then(result=>{
+ const roots=result.meshes.filter(mesh=>!mesh.parent);
+ for(const root of roots)root.parent=imported;
+ const bounds=imported.getHierarchyBoundingVectors(true);
+ const size=bounds.max.subtract(bounds.min),center=bounds.min.add(bounds.max).scale(.5);
+ if(size.z<=0||size.x<=0)throw Error("Invalid car dimensions");
+ imported.scaling.set(1.86/size.x,1.55/size.y,4.85/size.z);
+ imported.position.set(-center.x*imported.scaling.x,-bounds.min.y*imported.scaling.y-.38,-center.z*imported.scaling.z);
+ for(const mesh of result.meshes){shadows.addShadowCaster(mesh);mesh.receiveShadows=true;}
+ fallback.forEach(mesh=>mesh.setEnabled(false));tires.forEach(mesh=>mesh.setEnabled(false));
+ modelState="Car Concept · loaded";
+}).catch(error=>{imported.setEnabled(false);modelState="Model failed: "+String(error);console.error(error);});
+const credit=document.createElement("a");credit.href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept";credit.textContent="Car Concept: Eric Chadwick / Darmstadt Graphics Group, CC BY 4.0";credit.target="_blank";credit.rel="noopener";document.querySelector("#debug")!.append(credit);
 let showSkeleton=false;const toggle=document.createElement("button");toggle.textContent="Show skeleton";document.querySelector("#debug")!.append(toggle);
 function visibility(){spheres.forEach(s=>s.isVisible=showSkeleton);lines.isVisible=showSkeleton;shell.setEnabled(!showSkeleton);}
 toggle.onclick=()=>{showSkeleton=!showSkeleton;toggle.textContent=showSkeleton?"Show body":"Show skeleton";visibility();};visibility();
@@ -76,5 +93,5 @@ const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.
 if(!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
 walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}scene.render();
-stats.textContent="ROADVERSE · Phase 9.0\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+stats.textContent="ROADVERSE · Phase 9.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
