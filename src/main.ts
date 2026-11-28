@@ -1,4 +1,4 @@
-import {Engine,Scene,ArcRotateCamera,Vector3,HemisphericLight,MeshBuilder,StandardMaterial,Color3,Color4,Quaternion} from "@babylonjs/core";
+import {Engine,Scene,ArcRotateCamera,Vector3,HemisphericLight,MeshBuilder,StandardMaterial,Color3,Color4,Quaternion,TransformNode,PBRMaterial} from "@babylonjs/core";
 import {SoftBody} from "./physics";import "./style.css";
 const canvas=document.querySelector<HTMLCanvasElement>("#view")!;
 const engine=new Engine(canvas,true);const scene=new Scene(engine);scene.clearColor=new Color4(.12,.16,.21,1);
@@ -13,6 +13,21 @@ const pos=(i:number)=>{const n=body.nodes[i];return new Vector3(n.x,n.y,n.z);};
 const lines=MeshBuilder.CreateLineSystem("beams",{lines:body.beams.map(b=>[pos(b.a),pos(b.broken?b.a:b.b)]),updatable:true},scene);lines.color=new Color3(.9,.65,.25);
 const tireMat=new StandardMaterial("tire",scene);tireMat.diffuseColor=new Color3(.035,.035,.04);
 const tires=body.wheels.map((_,i)=>{const tire=MeshBuilder.CreateCylinder("tire"+i,{diameter:.68,height:.24,tessellation:32},scene);tire.rotationQuaternion=Quaternion.Identity();tire.material=tireMat;return tire;});
+const shell=new TransformNode("sedanPrototype",scene);
+const paint=new PBRMaterial("paint",scene);paint.albedoColor=new Color3(.12,.15,.19);paint.metallic=.65;paint.roughness=.27;
+const glass=new PBRMaterial("glass",scene);glass.albedoColor=new Color3(.045,.08,.12);glass.metallic=.25;glass.roughness=.12;
+function part(name:string,x:number,y:number,z:number,sx:number,sy:number,sz:number,mat:PBRMaterial){const b=MeshBuilder.CreateBox(name,{width:sx,height:sy,depth:sz},scene);b.parent=shell;b.position.set(x,y,z);b.material=mat;return b;}
+part("lower body",0,.12,0,1.86,.48,4.85,paint);
+part("hood",0,.43,1.55,1.83,.24,1.7,paint);
+part("trunk",0,.43,-1.72,1.83,.24,1.25,paint);
+part("cabin",0,.77,-.15,1.55,.68,2.15,glass);
+part("roof",0,1.13,-.15,1.57,.12,1.8,paint);
+const lamp=new PBRMaterial("lamp",scene);lamp.emissiveColor=new Color3(.8,.8,.75);
+const tail=new PBRMaterial("tail",scene);tail.emissiveColor=new Color3(.6,.025,.02);
+for(const x of [-.65,.65]){part("headlight",x,.36,2.43,.43,.12,.05,lamp);part("tail light",x,.36,-2.43,.43,.12,.05,tail);}
+let showSkeleton=false;const toggle=document.createElement("button");toggle.textContent="Show skeleton";document.querySelector("#debug")!.append(toggle);
+function visibility(){spheres.forEach(s=>s.isVisible=showSkeleton);lines.isVisible=showSkeleton;shell.setEnabled(!showSkeleton);}
+toggle.onclick=()=>{showSkeleton=!showSkeleton;toggle.textContent=showSkeleton?"Show body":"Show skeleton";visibility();};visibility();
 const worker=new Worker(new URL("./physics.worker.ts",import.meta.url),{type:"module"});
 let paused=false,ticks=0,physicsMs=0,last=performance.now(),generation=0,ready=false;
 const stats=document.querySelector("#stats")!;
@@ -34,6 +49,7 @@ let previous=-1,previousGeneration=-1;
 engine.runRenderLoop(()=>{if(ready&&(ticks!==previous||generation!==previousGeneration)){spheres.forEach((m,i)=>m.position.copyFrom(pos(i)));tires.forEach((m,i)=>{const w=body.wheels[i];m.position.set(w.x,w.y,w.z);const left=pos(w.mount>=30?30:6),right=pos(w.mount>=30?32:8);
 const x=right.subtract(left).normalize(),forward=pos(31).subtract(pos(7)).normalize();
 const y=Vector3.Cross(forward,x).normalize(),z=Vector3.Cross(x,y).normalize();
-if(y.lengthSquared()>.5){const q=Quaternion.RotationQuaternionFromAxis(x,y,z);m.rotationQuaternion=q.multiply(Quaternion.RotationAxis(Vector3.Up(),w.mount>=30?body.steer*.48:0)).multiply(Quaternion.RotationAxis(Vector3.Right(),w.spin)).multiply(Quaternion.RotationAxis(Vector3.Forward(),-Math.PI/2));}});MeshBuilder.CreateLineSystem("beams",{lines:body.beams.map(b=>[pos(b.a),pos(b.broken?b.a:b.b)]),instance:lines},scene);previous=ticks;previousGeneration=generation;}scene.render();
+if(y.lengthSquared()>.5){const q=Quaternion.RotationQuaternionFromAxis(x,y,z);m.rotationQuaternion=q.multiply(Quaternion.RotationAxis(Vector3.Up(),w.mount>=30?body.steer*.48/(1+Math.abs(body.speed)*.09):0)).multiply(Quaternion.RotationAxis(Vector3.Right(),w.spin)).multiply(Quaternion.RotationAxis(Vector3.Forward(),-Math.PI/2));}});MeshBuilder.CreateLineSystem("beams",{lines:body.beams.map(b=>[pos(b.a),pos(b.broken?b.a:b.b)]),instance:lines},scene);const x=pos(20).subtract(pos(18)).normalize(),f=pos(31).subtract(pos(7)).normalize(),y=Vector3.Cross(f,x).normalize(),z=Vector3.Cross(x,y).normalize();if(y.lengthSquared()>.5){shell.position.copyFrom(pos(19));shell.rotationQuaternion=Quaternion.RotationQuaternionFromAxis(x,y,z);}
+camera.target.copyFrom(pos(19));previous=ticks;previousGeneration=generation;}scene.render();
 stats.textContent="FPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+body.gear+"\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
