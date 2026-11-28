@@ -37,14 +37,21 @@ export class SoftBody {
  this.shellContact();
  }
  private shellContact(){
- const c=this.nodes[19],l=this.nodes[18],r=this.nodes[20],f=this.nodes[31],b=this.nodes[7];
+ const c=this.nodes[19],f=this.nodes[31],b=this.nodes[7];
  const yaw=Math.atan2(f.x-b.x,f.z-b.z),s=Math.sin(yaw),co=Math.cos(yaw);
- const ex=Math.abs(co)*.94+Math.abs(s)*2.46,ez=Math.abs(s)*.94+Math.abs(co)*2.46;
- if(c.y-.15>1.5||c.y+1.2<0)return;
- const dx=c.x-3.5,dz=c.z,px=.5+ex-Math.abs(dx),pz=1.5+ez-Math.abs(dz);
- if(px<=0||pz<=0)return;
- const axis=px<pz?"x":"z",sign=(axis==="x"?dx:dz)>=0?1:-1,depth=axis==="x"?px:pz;
- for(const n of this.nodes){n[axis]+=sign*(depth+.001);if(axis==="x"&&n.vx*sign<0)n.vx*= -.05;if(axis==="z"&&n.vz*sign<0)n.vz*= -.05;}
+ if(c.y-.12>1.5||c.y+1.2<0)return;
+ // Separating axis test: oriented vehicle footprint against the actual wall.
+ const dx=c.x-3.5,dz=c.z;
+ const axes=[[1,0],[0,1],[co,-s],[s,co]];
+ let depth=Infinity,nx=0,nz=0;
+ for(const [x,z] of axes){
+ const car=.93*Math.abs(x*co-z*s)+2.455*Math.abs(x*s+z*co);
+ const wall=.5*Math.abs(x)+1.5*Math.abs(z);
+ const d=dx*x+dz*z,overlap=car+wall-Math.abs(d);
+ if(overlap<=0)return;
+ if(overlap<depth){depth=overlap;const sign=d>=0?1:-1;nx=x*sign;nz=z*sign;}
+ }
+ for(const n of this.nodes){n.x+=nx*(depth+.001);n.z+=nz*(depth+.001);const vn=n.vx*nx+n.vz*nz;if(vn<0){n.vx-=vn*nx;n.vz-=vn*nz;}}
  for(const w of this.wheels){w.x=this.nodes[w.mount].x;w.z=this.nodes[w.mount].z;}
  }
  private suspension(dt:number){
