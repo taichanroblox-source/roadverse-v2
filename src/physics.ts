@@ -65,7 +65,8 @@ export class SoftBody {
  const directionBrake=(this.reverseTarget&&!this.reversing)||(this.throttleTarget&&this.reversing);
  const pedal=directionBrake?0:this.reversing?this.reverseTarget:this.throttleTarget;
  this.throttle+=(pedal-this.throttle)*Math.min(1,dt*2.5);
- const brake=Math.max(this.brake,directionBrake?1:0);
+ const coasting=!this.throttleTarget&&!this.reverseTarget;
+ const brake=Math.max(this.brake,directionBrake?1:0,coasting?.18:0);
  const ratios=[3.6,2.2,1.5,1.1,.85,.65];
  this.rpm=Math.max(800,Math.abs(this.speed)/.34*60/(2*Math.PI)*ratios[this.gear-1]*3.1);
  if(this.reversing)this.gear=1;else if(this.rpm>5200&&this.gear<6)this.gear++;else if(this.rpm<1500&&this.gear>1)this.gear--;
@@ -82,14 +83,14 @@ export class SoftBody {
  w.grounded=w.y<=radius;
  w.load=0;
  if(w.grounded){w.load=Math.max(0,-w.vy*mass/dt);w.y=radius;w.vy=0;
- const center=this.steer*.55/(1+Math.pow(Math.abs(this.speed)/9,1.5));
+ const center=this.steer*Math.min(.55,Math.atan(3.2*4/Math.max(1,this.speed*this.speed)));
  const radiusTurn=3.2/Math.max(.0001,Math.abs(Math.tan(center)));
  const inner=(w.mount===32&&center>0)||(w.mount===30&&center<0);
  w.angle=w.mount>=30?Math.sign(center)*Math.atan(3.2/Math.max(.5,radiusTurn+(inner?-.95:.95))):0;
  const angle=yaw+w.angle,sx=Math.sin(angle),sz=Math.cos(angle);
  const forward=n.vx*sx+n.vz*sz,lateral=n.vx*sz-n.vz*sx;
  const limit=w.load*1.05;
- const drive=w.mount<30?(this.reversing?-1:1)*(1-brake)*this.throttle*(220+130*Math.sin(Math.min(Math.PI,this.rpm/6500*Math.PI)))*ratios[this.gear-1]*3.1/(2*radius):0;
+ const drive=w.mount<30&&!coasting?(this.reversing?-1:1)*(1-brake)*this.throttle*(220+130*Math.sin(Math.min(Math.PI,this.rpm/6500*Math.PI)))*ratios[this.gear-1]*3.1/(2*radius):0;
  const braking=Math.min(Math.abs(forward)*n.mass/dt,brake*limit);
  let longitudinal=drive-Math.sign(forward)*braking-forward*18-Math.sign(forward)*Math.min(Math.abs(forward)*150,w.load*.012);
  // Blend low-speed static grip with a load-limited cornering stiffness model.
@@ -105,8 +106,17 @@ export class SoftBody {
  for(let i=0;i<mounts.length;i++){const a=this.nodes[mounts[i]];a.vx+=(sx*longitudinal+sz*side)*dt*weights[i]/a.mass;a.vz+=(sz*longitudinal-sx*side)*dt*weights[i]/a.mass;}
  w.spin+=forward/radius*dt;
  }
- if(!w.grounded)w.angle=w.mount>=30?this.steer*.55/(1+Math.pow(Math.abs(this.speed)/9,1.5)):0;
+ if(!w.grounded)w.angle=w.mount>=30?this.steer*Math.min(.55,Math.atan(3.2*4/Math.max(1,this.speed*this.speed))):0;
  w.compression=compression;
+ }
+ // Stability assist: damp chassis sideslip, retaining the yaw velocity of a normal turn.
+ if(this.wheels.filter(w=>w.grounded).length>=3){
+ const total=this.nodes.reduce((s,n)=>s+n.mass,0);
+ const lateral=this.nodes.reduce((s,n)=>s+(n.vx*fz-n.vz*fx)*n.mass,0)/total;
+ const target=this.speed*Math.tan(this.wheels[2].angle)*.45;
+ const correction=(lateral-target)*Math.min(1,dt*5);
+ for(const n of this.nodes){n.vx-=fz*correction;n.vz+=fx*correction;}
+ if(coasting&&Math.abs(this.speed)<.12&&Math.abs(lateral)<.12){for(const n of this.nodes){n.vx*=Math.max(0,1-dt*20);n.vz*=Math.max(0,1-dt*20);}}
  }
  }
  private contactBox(n:Node){
