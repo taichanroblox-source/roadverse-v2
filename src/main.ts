@@ -1,5 +1,4 @@
-import "@babylonjs/loaders/glTF";
-import {Engine,Scene,ArcRotateCamera,Vector3,HemisphericLight,MeshBuilder,StandardMaterial,Color3,Color4,Quaternion,TransformNode,PBRMaterial,SceneLoader,UniversalCamera,DirectionalLight,ShadowGenerator,DefaultRenderingPipeline,DynamicTexture} from "@babylonjs/core";
+import {Engine,Scene,ArcRotateCamera,Vector3,HemisphericLight,MeshBuilder,StandardMaterial,Color3,Color4,Quaternion,TransformNode,PBRMaterial,Mesh,VertexData,UniversalCamera,DirectionalLight,ShadowGenerator,DefaultRenderingPipeline,DynamicTexture} from "@babylonjs/core";
 import {SoftBody} from "./physics";import "./style.css";
 const canvas=document.querySelector<HTMLCanvasElement>("#view")!;
 const engine=new Engine(canvas,true);const scene=new Scene(engine);scene.clearColor=new Color4(.12,.16,.21,1);
@@ -20,33 +19,31 @@ const lines=MeshBuilder.CreateLineSystem("beams",{lines:body.beams.map(b=>[pos(b
 const tireMat=new StandardMaterial("tire",scene);tireMat.diffuseColor=new Color3(.035,.035,.04);
 const tires=body.wheels.map((_,i)=>{const tire=MeshBuilder.CreateCylinder("tire"+i,{diameter:.68,height:.24,tessellation:32},scene);tire.rotationQuaternion=Quaternion.Identity();tire.material=tireMat;shadows.addShadowCaster(tire);return tire;});
 const shell=new TransformNode("sedanPrototype",scene);
-const paint=new PBRMaterial("paint",scene);paint.albedoColor=new Color3(.12,.15,.19);paint.metallic=.65;paint.roughness=.27;
-const glass=new PBRMaterial("glass",scene);glass.albedoColor=new Color3(.045,.08,.12);glass.metallic=.25;glass.roughness=.12;
-function part(name:string,x:number,y:number,z:number,sx:number,sy:number,sz:number,mat:PBRMaterial){const b=MeshBuilder.CreateBox(name,{width:sx,height:sy,depth:sz},scene);b.parent=shell;b.position.set(x,y,z);b.material=mat;shadows.addShadowCaster(b);b.receiveShadows=true;return b;}
-part("lower body",0,.12,0,1.86,.48,4.85,paint);
-part("hood",0,.43,1.55,1.83,.24,1.7,paint);
-part("trunk",0,.43,-1.72,1.83,.24,1.25,paint);
-part("cabin",0,.77,-.15,1.55,.68,2.15,glass);
-part("roof",0,1.13,-.15,1.57,.12,1.8,paint);
-const lamp=new PBRMaterial("lamp",scene);lamp.emissiveColor=new Color3(.8,.8,.75);
-const tail=new PBRMaterial("tail",scene);tail.emissiveColor=new Color3(.6,.025,.02);
-for(const x of [-.65,.65]){part("headlight",x,.36,2.43,.43,.12,.05,lamp);part("tail light",x,.36,-2.43,.43,.12,.05,tail);}
-const imported=new TransformNode("externalCar",scene);imported.parent=shell;
-let modelState="Loading external car…";
-const fallback=shell.getChildMeshes();
-SceneLoader.ImportMeshAsync("","/models/","CarConcept.glb",scene).then(result=>{
- const roots=result.meshes.filter(mesh=>!mesh.parent);
- for(const root of roots)root.parent=imported;
- const bounds=imported.getHierarchyBoundingVectors(true);
- const size=bounds.max.subtract(bounds.min),center=bounds.min.add(bounds.max).scale(.5);
- if(size.z<=0||size.x<=0)throw Error("Invalid car dimensions");
- imported.scaling.set(1.86/size.x,1.55/size.y,4.85/size.z);
- imported.position.set(-center.x*imported.scaling.x,-bounds.min.y*imported.scaling.y-.38,-center.z*imported.scaling.z);
- for(const mesh of result.meshes){shadows.addShadowCaster(mesh);mesh.receiveShadows=true;}
- fallback.forEach(mesh=>mesh.setEnabled(false));tires.forEach(mesh=>mesh.setEnabled(false));
- modelState="Car Concept · loaded";
-}).catch(error=>{imported.setEnabled(false);modelState="Model failed: "+String(error);console.error(error);});
-const credit=document.createElement("a");credit.href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept";credit.textContent="Car Concept: Eric Chadwick / Darmstadt Graphics Group, CC BY 4.0";credit.target="_blank";credit.rel="noopener";document.querySelector("#debug")!.append(credit);
+function material(name:string,color:Color3,metal:number,rough:number){const p=new PBRMaterial(name,scene);p.albedoColor=color;p.metallic=metal;p.roughness=rough;return p;}
+const paint=material("metallic graphite",new Color3(.16,.22,.30),.72,.22);paint.clearCoat.isEnabled=true;paint.clearCoat.intensity=1;paint.clearCoat.roughness=.12;
+const glass=material("smoked glass",new Color3(.035,.065,.095),.35,.12);
+const chrome=material("polished alloy",new Color3(.75,.78,.82),.9,.2);
+const black=material("grille",new Color3(.025,.028,.033),.15,.5);
+const lamp=material("headlamp",new Color3(.8,.85,.9),.2,.15);lamp.emissiveColor=new Color3(.45,.48,.5);
+const tail=material("tail lamp",new Color3(.55,.015,.02),.2,.2);tail.emissiveColor=new Color3(.22,.005,.005);
+function loft(name:string,sections:number[][],mat:PBRMaterial,arch=false){
+ const vertices:number[]=[],indices:number[]=[],normals:number[]=[];const count=48,steps=(sections.length-1)*8;
+ for(let i=0;i<=steps;i++){const k=Math.min(sections.length-2,Math.floor(i/8)),t=i/8-k;const q=sections[k].map((v,j)=>{const a=sections[Math.max(0,k-1)][j],b=v,c=sections[k+1][j],d=sections[Math.min(sections.length-1,k+2)][j];return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);});const [z,w,low,high]=q;
+ for(let j=0;j<count;j++){const angle=j/count*Math.PI*2,x=Math.cos(angle)*w;let y=(low+high)/2+Math.sin(angle)*(high-low)/2;if(arch&&Math.abs(x)>.67){const d=Math.min(Math.abs(z-1.6),Math.abs(z+1.6));if(d<.39)y=Math.max(y,.0+Math.sqrt(.39*.39-d*d));}vertices.push(x,y,z);}
+ }
+ for(let i=0;i<steps;i++)for(let j=0;j<count;j++){const a=i*count+j,b=i*count+(j+1)%count,c=a+count,d=b+count;indices.push(a,b,c,b,d,c);}
+ for(let j=1;j<count-1;j++){indices.push(0,j+1,j,steps*count,steps*count+j,steps*count+j+1);}
+ VertexData.ComputeNormals(vertices,indices,normals);const data=new VertexData();data.positions=vertices;data.indices=indices;data.normals=normals;const mesh=new Mesh(name,scene);data.applyToMesh(mesh);mesh.parent=shell;mesh.material=mat;mat.backFaceCulling=false;shadows.addShadowCaster(mesh);mesh.receiveShadows=true;return mesh;
+}
+loft("sculpted body",[[-2.425,.65,.04,.39],[-2.25,.86,-.22,.49],[-1.65,.93,-.22,.51],[-.8,.92,-.22,.55],[0,.92,-.22,.57],[.85,.93,-.22,.55],[1.6,.93,-.22,.48],[2.2,.87,-.2,.40],[2.425,.65,.02,.30]],paint,true);
+loft("curved glazing",[[-1.45,.68,.42,.48],[-1.0,.77,.43,.89],[-.55,.78,.44,1.11],[.35,.76,.44,1.13],[.8,.73,.43,.91],[1.25,.66,.42,.48]],glass);
+loft("roof",[[-.85,.59,.92,.96],[-.5,.65,1.02,1.14],[.35,.64,1.03,1.15],[.65,.57,.92,.99]],paint);
+function detail(name:string,x:number,y:number,z:number,sx:number,sy:number,sz:number,mat:PBRMaterial){const b=MeshBuilder.CreateSphere(name,{diameter:1,segments:24},scene);b.scaling.set(sx,sy,sz);b.position.set(x,y,z);b.parent=shell;b.material=mat;return b;}
+detail("front grille",0,.20,2.39,1.05,.35,.13,black);
+for(const x of [-.63,.63]){detail("headlight",x,.35,2.32,.52,.11,.22,lamp);detail("rear light",x,.37,-2.32,.53,.10,.22,tail);}
+for(const x of [-.91,.91]){detail("mirror",x,.68,.66,.28,.15,.23,paint);for(const z of [-.65,.45])detail("door handle",x,.42,z,.045,.045,.23,chrome);}
+for(const tire of tires){const rim=MeshBuilder.CreateCylinder("alloy rim",{diameter:.46,height:.25,tessellation:48},scene);rim.parent=tire;rim.material=chrome;for(let j=0;j<10;j++){const spoke=MeshBuilder.CreateBox("spoke",{width:.035,height:.012,depth:.19},scene);spoke.parent=rim;spoke.rotation.y=j*Math.PI/5;spoke.position.y=.13;spoke.material=black;}}
+const modelState="Original curved sedan";
 let showSkeleton=false;const toggle=document.createElement("button");toggle.textContent="Show skeleton";document.querySelector("#debug")!.append(toggle);
 function visibility(){spheres.forEach(s=>s.isVisible=showSkeleton);lines.isVisible=showSkeleton;shell.setEnabled(!showSkeleton);}
 toggle.onclick=()=>{showSkeleton=!showSkeleton;toggle.textContent=showSkeleton?"Show body":"Show skeleton";visibility();};visibility();
@@ -93,5 +90,5 @@ const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.
 if(!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
 walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}scene.render();
-stats.textContent="ROADVERSE · Phase 9.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+stats.textContent="ROADVERSE · Phase 9.1.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
