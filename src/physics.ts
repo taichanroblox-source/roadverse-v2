@@ -70,18 +70,21 @@ export class SoftBody {
  w.grounded=w.y<=radius;
  w.load=0;
  if(w.grounded){w.load=Math.max(0,-w.vy*mass/dt);w.y=radius;w.vy=0;
- const center=this.steer*.55/(1+Math.abs(this.speed)*.045);
+ const center=this.steer*.55/(1+Math.pow(Math.abs(this.speed)/9,1.5));
  const radiusTurn=3.2/Math.max(.0001,Math.abs(Math.tan(center)));
  const inner=(w.mount===32&&center>0)||(w.mount===30&&center<0);
  w.angle=w.mount>=30?Math.sign(center)*Math.atan(3.2/Math.max(.5,radiusTurn+(inner?-.95:.95))):0;
  const angle=yaw+w.angle,sx=Math.sin(angle),sz=Math.cos(angle);
  const forward=n.vx*sx+n.vz*sz,lateral=n.vx*sz-n.vz*sx;
- const limit=w.load*.9;
- const drive=w.mount<30?this.throttle*(220+130*Math.sin(Math.min(Math.PI,this.rpm/6500*Math.PI)))*ratios[this.gear-1]*3.1/(2*radius):0;
+ const limit=w.load*1.05;
+ const drive=w.mount<30?(1-this.brake)*this.throttle*(220+130*Math.sin(Math.min(Math.PI,this.rpm/6500*Math.PI)))*ratios[this.gear-1]*3.1/(2*radius):0;
  const braking=Math.min(Math.abs(forward)*n.mass/dt,this.brake*limit);
  let longitudinal=drive-Math.sign(forward)*braking-forward*18-Math.sign(forward)*Math.min(Math.abs(forward)*150,w.load*.012);
- const slip=Math.atan2(lateral,Math.max(1,Math.abs(forward)));
- let side=-limit*Math.tanh(5*slip);
+ // Blend low-speed static grip with a load-limited cornering stiffness model.
+ const slip=Math.atan2(lateral,Math.max(.25,Math.abs(forward)));
+ const stiffness=w.load*18;
+ const effectiveMass=1/(.6*.6/n.mass+.25*.25/this.nodes[w.mount+(w.mount%6===0?1:-1)].mass+.15*.15/this.nodes[w.mount+3].mass);
+ let side=-Math.sign(lateral)*Math.min(Math.abs(lateral)*effectiveMass/dt,limit,Math.max(Math.abs(stiffness*slip),Math.abs(lateral)*effectiveMass*12));
  const scale=Math.min(1,limit/Math.max(1,Math.hypot(longitudinal,side)));
  longitudinal*=scale;side*=scale;
  // Apply tire forces across the suspension attachment and adjacent chassis nodes.
@@ -90,7 +93,7 @@ export class SoftBody {
  for(let i=0;i<mounts.length;i++){const a=this.nodes[mounts[i]];a.vx+=(sx*longitudinal+sz*side)*dt*weights[i]/a.mass;a.vz+=(sz*longitudinal-sx*side)*dt*weights[i]/a.mass;}
  w.spin+=forward/radius*dt;
  }
- if(!w.grounded)w.angle=w.mount>=30?this.steer*.55/(1+Math.abs(this.speed)*.045):0;
+ if(!w.grounded)w.angle=w.mount>=30?this.steer*.55/(1+Math.pow(Math.abs(this.speed)/9,1.5)):0;
  w.compression=compression;
  }
  }

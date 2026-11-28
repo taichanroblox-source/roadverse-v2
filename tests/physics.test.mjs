@@ -2,3 +2,5 @@ import test from 'node:test';import assert from 'node:assert/strict';import {Sof
 test('four independent suspension states remain finite',()=>{const b=new SoftBody();for(let i=0;i<600;i++)b.step(1/120);assert.equal(b.wheels.length,4);for(const w of b.wheels){assert.ok([w.x,w.y,w.z,w.vy,w.compression,w.load].every(Number.isFinite));assert.ok(w.y>=.34);}});
 
 test('steering and acceleration inputs ramp rather than jump',()=>{const b=new SoftBody();b.steerTarget=1;b.throttleTarget=1;b.step(1/120);assert.ok(b.steer>0&&b.steer<.1);assert.ok(b.throttle>0&&b.throttle<.1);for(let i=0;i<240;i++)b.step(1/120);assert.ok(b.steer>.9);assert.ok(b.wheels.every(w=>Number.isFinite(w.angle)));});
+
+test('lateral motion is damped by grounded tires',()=>{const b=new SoftBody();for(let i=0;i<600;i++)b.step(1/120);for(const n of b.nodes)n.vx=2;for(let i=0;i<120;i++)b.step(1/120);assert.ok(Math.abs(b.nodes.reduce((s,n)=>s+n.vx,0)/b.nodes.length)<1.5);});
