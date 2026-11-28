@@ -15,5 +15,5 @@ document.querySelector("#reset")!.addEventListener("click",()=>{body.reset();acc
 document.querySelector("#pause")!.addEventListener("click",()=>{paused=!paused;accumulator=0;document.querySelector("#pause")!.textContent=paused?"Resume":"Pause";});
 engine.runRenderLoop(()=>{if(!paused){accumulator+=Math.min(engine.getDeltaTime()/1000,.1);while(accumulator>=dt){body.step(dt);accumulator-=dt;ticks++;}}
  spheres.forEach((m,i)=>m.position.copyFrom(pos(i)));MeshBuilder.CreateLineSystem("beams",{lines:body.beams.map(b=>[pos(b.a),pos(b.b)]),instance:lines},scene);scene.render();
- document.querySelector("#stats")!.textContent="FPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMode: experimental spring-mass lab";});
+ document.querySelector("#stats")!.textContent="FPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nMode: experimental structural lab";});
 window.addEventListener("resize",()=>engine.resize());
