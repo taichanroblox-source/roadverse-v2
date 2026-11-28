@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: roadverse-v2
+    runtime: static
+    buildCommand: npm install && npm run build
+    staticPublishPath: ./dist
