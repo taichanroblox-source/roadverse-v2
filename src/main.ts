@@ -11,10 +11,12 @@ const body=new SoftBody();const nodeMat=new StandardMaterial("node",scene);nodeM
 const spheres=body.nodes.map((_,i)=>{const m=MeshBuilder.CreateSphere("node"+i,{diameter:.16},scene);m.material=nodeMat;return m;});
 const pos=(i:number)=>{const n=body.nodes[i];return new Vector3(n.x,n.y,n.z);};
 const lines=MeshBuilder.CreateLineSystem("beams",{lines:body.beams.map(b=>[pos(b.a),pos(b.broken?b.a:b.b)]),updatable:true},scene);lines.color=new Color3(.9,.65,.25);
+const tireMat=new StandardMaterial("tire",scene);tireMat.diffuseColor=new Color3(.035,.035,.04);
+const tires=body.wheels.map((_,i)=>{const tire=MeshBuilder.CreateCylinder("tire"+i,{diameter:.68,height:.24,tessellation:32},scene);tire.rotation.z=Math.PI/2;tire.material=tireMat;return tire;});
 const worker=new Worker(new URL("./physics.worker.ts",import.meta.url),{type:"module"});
 let paused=false,ticks=0,physicsMs=0,last=performance.now(),generation=0,ready=false;
 const stats=document.querySelector("#stats")!;
-worker.onmessage=(e:MessageEvent<{generation:number;nodes:typeof body.nodes;beams:typeof body.beams;ticks:number;ms:number}>)=>{const s=e.data;if(s.generation!==generation)return;body.nodes=s.nodes;body.beams=s.beams;ticks=s.ticks;physicsMs=s.ms;last=performance.now();ready=true;};
+worker.onmessage=(e:MessageEvent<{generation:number;nodes:typeof body.nodes;beams:typeof body.beams;wheels:typeof body.wheels;ticks:number;ms:number}>)=>{const s=e.data;if(s.generation!==generation)return;body.nodes=s.nodes;body.beams=s.beams;body.wheels=s.wheels;ticks=s.ticks;physicsMs=s.ms;last=performance.now();ready=true;};
 let failure="";worker.onerror=()=>{failure="Worker error";};
 function send(type:string){worker.postMessage({type,generation,paused});}
 function reset(type:string){generation++;ready=false;send(type);}
@@ -23,6 +25,6 @@ const moveButton=document.createElement("button");moveButton.textContent="Contac
 document.querySelector("#reset")!.addEventListener("click",()=>reset("reset"));
 document.querySelector("#pause")!.addEventListener("click",()=>{paused=!paused;send("pause");document.querySelector("#pause")!.textContent=paused?"Resume":"Pause";});
 let previous=-1,previousGeneration=-1;
-engine.runRenderLoop(()=>{if(ready&&(ticks!==previous||generation!==previousGeneration)){spheres.forEach((m,i)=>m.position.copyFrom(pos(i)));MeshBuilder.CreateLineSystem("beams",{lines:body.beams.map(b=>[pos(b.a),pos(b.broken?b.a:b.b)]),instance:lines},scene);previous=ticks;previousGeneration=generation;}scene.render();
-stats.textContent="FPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+engine.runRenderLoop(()=>{if(ready&&(ticks!==previous||generation!==previousGeneration)){spheres.forEach((m,i)=>m.position.copyFrom(pos(i)));tires.forEach((m,i)=>{const w=body.wheels[i];m.position.set(w.x,w.y,w.z);m.rotation.y=w.spin;});MeshBuilder.CreateLineSystem("beams",{lines:body.beams.map(b=>[pos(b.a),pos(b.broken?b.a:b.b)]),instance:lines},scene);previous=ticks;previousGeneration=generation;}scene.render();
+stats.textContent="FPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
