@@ -34,6 +34,18 @@ export class SoftBody {
  for(const n of this.nodes){n.x+=n.vx*dt;n.y+=n.vy*dt;n.z+=n.vz*dt;if(n.y<.08){n.y=.08;const impact=Math.max(0,-n.vy);n.vy=impact*.08;const speed=Math.hypot(n.vx,n.vz);const scale=speed>0?Math.max(0,1-.65*impact/speed):0;n.vx*=scale;n.vz*=scale;} this.contactBox(n);}
  for(let a=0;a<this.nodes.length;a++)for(let b=a+1;b<this.nodes.length;b++){const p=this.nodes[a],q=this.nodes[b];const x=q.x-p.x,y=q.y-p.y,z=q.z-p.z,l=Math.hypot(x,y,z);if(l>=.16||l<1e-8)continue;const f=(.16-l)/l,wp=q.mass/(p.mass+q.mass),wq=1-wp;p.x-=x*f*wp;p.y-=y*f*wp;p.z-=z*f*wp;q.x+=x*f*wq;q.y+=y*f*wq;q.z+=z*f*wq;}
 
+ this.shellContact();
+ }
+ private shellContact(){
+ const c=this.nodes[19],l=this.nodes[18],r=this.nodes[20],f=this.nodes[31],b=this.nodes[7];
+ const yaw=Math.atan2(f.x-b.x,f.z-b.z),s=Math.sin(yaw),co=Math.cos(yaw);
+ const ex=Math.abs(co)*.94+Math.abs(s)*2.46,ez=Math.abs(s)*.94+Math.abs(co)*2.46;
+ if(c.y-.15>1.5||c.y+1.2<0)return;
+ const dx=c.x-3.5,dz=c.z,px=.5+ex-Math.abs(dx),pz=1.5+ez-Math.abs(dz);
+ if(px<=0||pz<=0)return;
+ const axis=px<pz?"x":"z",sign=(axis==="x"?dx:dz)>=0?1:-1,depth=axis==="x"?px:pz;
+ for(const n of this.nodes){n[axis]+=sign*(depth+.001);if(axis==="x"&&n.vx*sign<0)n.vx*= -.05;if(axis==="z"&&n.vz*sign<0)n.vz*= -.05;}
+ for(const w of this.wheels){w.x=this.nodes[w.mount].x;w.z=this.nodes[w.mount].z;}
  }
  private suspension(dt:number){
  const rear=this.nodes[7],front=this.nodes[31];
