@@ -37,7 +37,7 @@ function loft(name:string,sections:number[][],mat:PBRMaterial,arch=false){
  VertexData.ComputeNormals(vertices,indices,normals);const data=new VertexData();data.positions=vertices;data.indices=indices;data.normals=normals;const mesh=new Mesh(name,scene);data.applyToMesh(mesh);mesh.parent=shell;mesh.material=mat;mat.backFaceCulling=false;shadows.addShadowCaster(mesh);mesh.receiveShadows=true;return mesh;
 }
 loft("sculpted body",[[-2.425,.76,-.30,.37],[-2.25,.94,-.42,.48],[-1.65,1.03,-.43,.51],[-.8,.97,-.43,.53],[0,.97,-.43,.54],[.85,.98,-.43,.52],[1.6,1.03,-.43,.47],[2.2,.94,-.39,.40],[2.425,.78,-.30,.32]],paint,true);
-loft("curved glazing",[[-1.45,.68,.42,.48],[-1.0,.77,.43,.89],[-.55,.78,.44,1.11],[.35,.76,.44,1.13],[.8,.73,.43,.91],[1.25,.66,.42,.48]],glass);
+const glazing=loft("curved glazing",[[-1.45,.68,.42,.48],[-1.0,.77,.43,.89],[-.55,.78,.44,1.11],[.35,.76,.44,1.13],[.8,.73,.43,.91],[1.25,.66,.42,.48]],glass);
 loft("roof",[[-.85,.61,.84,.91],[-.5,.76,.94,1.12],[.35,.74,.96,1.14],[.65,.68,.85,.99]],paint);
 function detail(name:string,x:number,y:number,z:number,sx:number,sy:number,sz:number,mat:PBRMaterial){const b=MeshBuilder.CreateSphere(name,{diameter:1,segments:24},scene);b.scaling.set(sx,sy,sz);b.position.set(x,y,z);b.parent=shell;b.material=mat;return b;}
 function trim(name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:PBRMaterial){const mesh=MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);mesh.parent=shell;mesh.position.set(x,y,z);mesh.material=mat;return mesh;}
@@ -85,6 +85,26 @@ for(const side of [-1,1]){
  trim("underbody rail",side*.58,-.40,0,.12,.06,2.5,black);
 }
 trim("undertray",0,-.39,0,1.12,.06,3.1,black);
+const leather=material("leather",new Color3(.20,.12,.075),0,.83);
+const dashMat=material("dashboard",new Color3(.045,.05,.055),0,.85);
+const cabin=new TransformNode("interior",scene);cabin.parent=shell;
+function inside(name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:PBRMaterial){const b=trim(name,x,y,z,w,h,d,mat);b.parent=cabin;return b;}
+for(const x of [-.43,.43]){for(const z of [-.65,.35]){inside("seat cushion",x,.03,z,.43,.15,.47,leather);const back=inside("seat back",x,.29,z-.22,.43,.52,.13,leather);back.rotation.x=-.12;inside("headrest",x,.60,z-.23,.24,.16,.13,leather);}}
+inside("dashboard",0,.46,.94,1.48,.23,.38,dashMat);
+inside("center console",0,.17,.32,.23,.26,.75,dashMat);
+inside("shifter",0,.34,.35,.075,.13,.075,chrome);
+inside("pedal accelerator",.56,-.13,.96,.07,.13,.035,chrome);
+inside("pedal brake",.39,-.13,.96,.10,.10,.035,chrome);
+const steering=MeshBuilder.CreateTorus("steering wheel",{diameter:.32,thickness:.035,tessellation:40},scene);steering.parent=cabin;steering.position.set(.43,.48,.67);steering.rotation.x=Math.PI/2;steering.material=dashMat;
+inside("steering hub",.43,.48,.67,.15,.075,.055,dashMat);
+const gaugeTexture=new DynamicTexture("live instruments",{width:512,height:256},scene,false);
+const gaugeMat=material("instrument display",new Color3(.08,.08,.08),0,.8);gaugeMat.emissiveTexture=gaugeTexture;gaugeMat.emissiveColor=Color3.White();
+const gauge=MeshBuilder.CreatePlane("instruments",{width:.36,height:.18},scene);gauge.parent=cabin;gauge.position.set(.43,.60,.745);gauge.material=gaugeMat;gaugeMat.backFaceCulling=false;
+inside("navigation screen",0,.59,.76,.25,.15,.025,black);
+inside("rearview mirror",0,.91,.67,.24,.065,.04,chrome);
+const door=new TransformNode("driver door overlay",scene);door.parent=shell;door.position.set(.96,.04,.92);
+const panel=trim("driver door panel",0,0,0,.045,.64,.95,paint);panel.parent=door;panel.position.set(.018,.05,-.48);
+const handle=trim("driver door handle",0,0,0,.04,.035,.18,chrome);handle.parent=door;handle.position.set(.045,.30,-.70);
 const modelState="Original curved sedan";
 let showSkeleton=false;const toggle=document.createElement("button");toggle.textContent="Show skeleton";document.querySelector("#debug")!.append(toggle);
 function visibility(){spheres.forEach(s=>s.isVisible=showSkeleton);lines.isVisible=showSkeleton;shell.setEnabled(!showSkeleton);}
@@ -100,38 +120,43 @@ const stepButton=document.createElement("button");stepButton.textContent="Step";
 const moveButton=document.createElement("button");moveButton.textContent="Contact test";document.querySelector("#debug")!.append(moveButton);moveButton.onclick=()=>reset("contact");
 document.querySelector("#reset")!.addEventListener("click",()=>reset("reset"));
 document.querySelector("#pause")!.addEventListener("click",()=>{paused=!paused;send("pause");document.querySelector("#pause")!.textContent=paused?"Resume":"Pause";});
-let walking=false,thirdPerson=false;
+let walking=false,thirdPerson=false,cockpitView=false,doorAngle=0,doorTarget=0,transition=0,entering=false;
 const walker=new UniversalCamera("walker",new Vector3(0,1.65,0),scene);walker.speed=.25;walker.angularSensibility=2500;walker.minZ=.05;
 pipeline.addCamera(walker);
+const cockpit=new UniversalCamera("cockpit",new Vector3(.43,.75,.25),scene);cockpit.parent=shell;cockpit.minZ=.035;cockpit.fov=1.05;pipeline.addCamera(cockpit);
+function driveView(){camera.detachControl();cockpit.detachControl();scene.activeCamera=cockpitView?cockpit:camera;if(cockpitView)cockpit.attachControl(canvas,true);else camera.attachControl(canvas,true);glazing.setEnabled(!cockpitView);cabin.setEnabled(cockpitView);}
+cabin.setEnabled(false);
+
 walker.keysUp=[];walker.keysDown=[];walker.keysLeft=[];walker.keysRight=[];
 const avatar=MeshBuilder.CreateCapsule("player",{height:1.7,radius:.25},scene);avatar.isVisible=false;
 const walkPos=new Vector3();
 const rideButton=document.createElement("button");rideButton.textContent="Exit vehicle (E)";document.querySelector("#debug")!.append(rideButton);
 const rideStatus=document.createElement("p");document.querySelector("#debug")!.append(rideStatus);
 let exitPending=false;
-function toggleWalk(){if(!ready){rideStatus.textContent="Waiting for physics";return;}if(!walking&&Math.abs(body.speed)>1){exitPending=true;keys.clear();controls();rideStatus.textContent="Stopping vehicle…";return;}if(walking&&Math.hypot(walkPos.x-pos(19).x,walkPos.z-pos(19).z)>3.5){rideStatus.textContent="Move closer to the vehicle";return;}
+function toggleWalk(){if(transition>0)return;if(!ready){rideStatus.textContent="Waiting for physics";return;}if(!walking&&Math.abs(body.speed)>1){exitPending=true;keys.clear();controls();rideStatus.textContent="Stopping vehicle…";return;}if(walking&&Math.hypot(walkPos.x-pos(19).x,walkPos.z-pos(19).z)>3.5){rideStatus.textContent="Move closer to the vehicle";return;}
 exitPending=false;rideStatus.textContent="";
-walking=!walking;rideButton.textContent=walking?'Enter vehicle (E)':'Exit vehicle (E)';keys.clear();controls();
-if(walking){walkPos.copyFrom(pos(19));const side=pos(20).subtract(pos(18)).normalize();walkPos.addInPlace(side.scale(-1.8));if(Math.abs(walkPos.x-3.5)<.8&&Math.abs(walkPos.z)<1.8)walkPos.addInPlace(side.scale(3.6));walkPos.y=1.65;walker.position.copyFrom(walkPos);camera.detachControl();scene.activeCamera=walker;walker.attachControl(canvas,true);}
-else{walker.detachControl();scene.activeCamera=camera;camera.attachControl(canvas,true);avatar.isVisible=false;}}
+entering=walking;transition=1.1;doorTarget=1.05;keys.clear();controls();}
+function finishRide(){walking=!entering;rideButton.textContent=walking?'Enter vehicle (E)':'Exit vehicle (E)';keys.clear();controls();
+if(walking){walkPos.copyFrom(pos(19));const side=pos(20).subtract(pos(18)).normalize();walkPos.addInPlace(side.scale(1.8));if(Math.abs(walkPos.x-3.5)<.8&&Math.abs(walkPos.z)<1.8)walkPos.addInPlace(side.scale(-3.6));walkPos.y=1.65;walker.position.copyFrom(walkPos);camera.detachControl();cockpit.detachControl();glazing.setEnabled(true);cabin.setEnabled(false);scene.activeCamera=walker;walker.attachControl(canvas,true);}
+else{walker.detachControl();driveView();avatar.isVisible=false;}}
 rideButton.onclick=toggleWalk;
 const keys=new Set<string>();const driveKeys=["KeyW","KeyS","KeyA","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"];
-function controls(){worker.postMessage({type:"input",generation,paused,throttle:!walking&&!exitPending&&(keys.has("KeyW")||keys.has("ArrowUp"))?1:0,reverse:!walking&&!exitPending&&(keys.has("KeyS")||keys.has("ArrowDown"))?1:0,brake:walking||exitPending||keys.has("Space")?1:0,steer:walking?0:Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft"))});}
-window.addEventListener("keydown",e=>{if((e.code==="KeyE"||e.key.toLowerCase()==="e")&&!e.repeat){e.preventDefault();toggleWalk();return;}if(e.code==="KeyV"&&!e.repeat){thirdPerson=!thirdPerson;return;}if(driveKeys.includes(e.code)){e.preventDefault();if(!keys.has(e.code)){keys.add(e.code);controls();}}});
+function controls(){worker.postMessage({type:"input",generation,paused,throttle:!walking&&!exitPending&&transition<=0&&(keys.has("KeyW")||keys.has("ArrowUp"))?1:0,reverse:!walking&&!exitPending&&transition<=0&&(keys.has("KeyS")||keys.has("ArrowDown"))?1:0,brake:walking||exitPending||transition>0||keys.has("Space")?1:0,steer:walking?0:Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft"))});}
+window.addEventListener("keydown",e=>{if((e.code==="KeyE"||e.key.toLowerCase()==="e")&&!e.repeat){e.preventDefault();toggleWalk();return;}if(e.code==="KeyV"&&!e.repeat){if(walking)thirdPerson=!thirdPerson;else{cockpitView=!cockpitView;driveView();}return;}if(e.code==='KeyO'&&!e.repeat&&Math.abs(body.speed)<.5&&transition<=0){doorTarget=doorTarget?0:1.05;return;}if(driveKeys.includes(e.code)){e.preventDefault();if(!keys.has(e.code)){keys.add(e.code);controls();}}});
 window.addEventListener("keyup",e=>{if(driveKeys.includes(e.code)){keys.delete(e.code);controls();}});
 window.addEventListener("blur",()=>{keys.clear();controls();});
-const help=document.createElement("p");help.textContent="W/↑ forward · S/↓ reverse · Space brake · E exit/enter · V view";document.querySelector("#debug")!.append(help);
+const help=document.createElement("p");help.textContent="W/↑ forward · S/↓ reverse · Space brake · E exit/enter · V view · O door";document.querySelector("#debug")!.append(help);
 let previous=-1,previousGeneration=-1;
-engine.runRenderLoop(()=>{if(exitPending&&ready&&Math.abs(body.speed)<=1)toggleWalk();if(ready&&(ticks!==previous||generation!==previousGeneration)){spheres.forEach((m,i)=>m.position.copyFrom(pos(i)));tires.forEach((m,i)=>{const w=body.wheels[i];m.position.set(w.x,w.y,w.z);const left=pos(w.mount>=30?30:6),right=pos(w.mount>=30?32:8);
+engine.runRenderLoop(()=>{const frame=Math.min(.05,engine.getDeltaTime()/1000);doorAngle+=(doorTarget-doorAngle)*Math.min(1,frame*7);door.rotation.y=-doorAngle;if(transition>0){transition-=frame;if(transition<=0){transition=0;finishRide();doorTarget=0;}}if(cockpitView&&!walking){const ctx=gaugeTexture.getContext();ctx.fillStyle='#101722';ctx.fillRect(0,0,512,256);ctx.fillStyle='#e6f2ff';ctx.font='bold 80px sans-serif';ctx.fillText(Math.abs(body.speed*3.6).toFixed(0),25,110);ctx.font='30px sans-serif';ctx.fillText('km/h     '+(body.reversing?'R':body.gear),25,155);ctx.fillText('RPM '+body.rpm.toFixed(0),25,210);gaugeTexture.update();}if(exitPending&&ready&&Math.abs(body.speed)<=1)toggleWalk();if(ready&&(ticks!==previous||generation!==previousGeneration)){spheres.forEach((m,i)=>m.position.copyFrom(pos(i)));tires.forEach((m,i)=>{const w=body.wheels[i];m.position.set(w.x,w.y,w.z);const left=pos(w.mount>=30?30:6),right=pos(w.mount>=30?32:8);
 const x=right.subtract(left).normalize(),forward=pos(31).subtract(pos(7)).normalize();
 const y=Vector3.Cross(forward,x).normalize(),z=Vector3.Cross(x,y).normalize();
 if(y.lengthSquared()>.5){const q=Quaternion.RotationQuaternionFromAxis(x,y,z);m.rotationQuaternion=q.multiply(Quaternion.RotationAxis(Vector3.Up(),w.angle)).multiply(Quaternion.RotationAxis(Vector3.Right(),w.spin)).multiply(Quaternion.RotationAxis(Vector3.Forward(),-Math.PI/2));}});MeshBuilder.CreateLineSystem("beams",{lines:body.beams.map(b=>[pos(b.a),pos(b.broken?b.a:b.b)]),instance:lines},scene);const x=pos(20).subtract(pos(18)).normalize(),f=pos(31).subtract(pos(7)).normalize(),y=Vector3.Cross(f,x).normalize(),z=Vector3.Cross(x,y).normalize();if(y.lengthSquared()>.5){shell.position.copyFrom(pos(19));shell.rotationQuaternion=Quaternion.RotationQuaternionFromAxis(x,y,z);}
-camera.target.copyFrom(pos(19));previous=ticks;previousGeneration=generation;}if(walking){const dt=Math.min(.05,engine.getDeltaTime()/1000),yaw=walker.rotation.y;
+camera.target.copyFrom(pos(19));previous=ticks;previousGeneration=generation;}if(walking&&transition<=0){const dt=Math.min(.05,engine.getDeltaTime()/1000),yaw=walker.rotation.y;
 const f=Number(keys.has("KeyW"))-Number(keys.has("KeyS")),s=Number(keys.has("KeyD"))-Number(keys.has("KeyA")),scale=2.8*dt/Math.max(1,Math.hypot(f,s));
 const nx=walkPos.x+(Math.sin(yaw)*f+Math.cos(yaw)*s)*scale,nz=walkPos.z+(Math.cos(yaw)*f-Math.sin(yaw)*s)*scale;
 const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.z),dx=nx-c.x,dz=nz-c.z;
 if(!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
 walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}scene.render();
-stats.textContent="ROADVERSE · Phase 9.2.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+stats.textContent="ROADVERSE · Phase 9.4\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
