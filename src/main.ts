@@ -44,18 +44,23 @@ const walker=new UniversalCamera("walker",new Vector3(0,1.65,0),scene);walker.sp
 walker.keysUp=[];walker.keysDown=[];walker.keysLeft=[];walker.keysRight=[];
 const avatar=MeshBuilder.CreateCapsule("player",{height:1.7,radius:.25},scene);avatar.isVisible=false;
 const walkPos=new Vector3();
-function toggleWalk(){if(!walking&&Math.abs(body.speed)>1)return;if(walking&&Vector3.Distance(walkPos,pos(19))>3.5)return;
-walking=!walking;keys.clear();controls();
-if(walking){walkPos.copyFrom(pos(19));walkPos.x-=2;walkPos.y=1.65;walker.position.copyFrom(walkPos);camera.detachControl();scene.activeCamera=walker;walker.attachControl(canvas,true);}
+const rideButton=document.createElement("button");rideButton.textContent="Exit vehicle (E)";document.querySelector("#debug")!.append(rideButton);
+const rideStatus=document.createElement("p");document.querySelector("#debug")!.append(rideStatus);
+let exitPending=false;
+function toggleWalk(){if(!ready){rideStatus.textContent="Waiting for physics";return;}if(!walking&&Math.abs(body.speed)>1){exitPending=true;keys.clear();controls();rideStatus.textContent="Stopping vehicle…";return;}if(walking&&Math.hypot(walkPos.x-pos(19).x,walkPos.z-pos(19).z)>3.5){rideStatus.textContent="Move closer to the vehicle";return;}
+exitPending=false;rideStatus.textContent="";
+walking=!walking;rideButton.textContent=walking?'Enter vehicle (E)':'Exit vehicle (E)';keys.clear();controls();
+if(walking){walkPos.copyFrom(pos(19));const side=pos(20).subtract(pos(18)).normalize();walkPos.addInPlace(side.scale(-1.8));if(Math.abs(walkPos.x-3.5)<.8&&Math.abs(walkPos.z)<1.8)walkPos.addInPlace(side.scale(3.6));walkPos.y=1.65;walker.position.copyFrom(walkPos);camera.detachControl();scene.activeCamera=walker;walker.attachControl(canvas,true);}
 else{walker.detachControl();scene.activeCamera=camera;camera.attachControl(canvas,true);avatar.isVisible=false;}}
+rideButton.onclick=toggleWalk;
 const keys=new Set<string>();const driveKeys=["KeyW","KeyS","KeyA","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"];
-function controls(){worker.postMessage({type:"input",generation,paused,throttle:!walking&&(keys.has("KeyW")||keys.has("ArrowUp"))?1:0,brake:walking||keys.has("KeyS")||keys.has("ArrowDown")||keys.has("Space")?1:0,steer:walking?0:Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft"))});}
-window.addEventListener("keydown",e=>{if(e.code==="KeyE"&&!e.repeat){toggleWalk();return;}if(e.code==="KeyV"&&!e.repeat){thirdPerson=!thirdPerson;return;}if(driveKeys.includes(e.code)){e.preventDefault();if(!keys.has(e.code)){keys.add(e.code);controls();}}});
+function controls(){worker.postMessage({type:"input",generation,paused,throttle:!walking&&!exitPending&&(keys.has("KeyW")||keys.has("ArrowUp"))?1:0,brake:walking||exitPending||keys.has("KeyS")||keys.has("ArrowDown")||keys.has("Space")?1:0,steer:walking?0:Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft"))});}
+window.addEventListener("keydown",e=>{if((e.code==="KeyE"||e.key.toLowerCase()==="e")&&!e.repeat){e.preventDefault();toggleWalk();return;}if(e.code==="KeyV"&&!e.repeat){thirdPerson=!thirdPerson;return;}if(driveKeys.includes(e.code)){e.preventDefault();if(!keys.has(e.code)){keys.add(e.code);controls();}}});
 window.addEventListener("keyup",e=>{if(driveKeys.includes(e.code)){keys.delete(e.code);controls();}});
 window.addEventListener("blur",()=>{keys.clear();controls();});
 const help=document.createElement("p");help.textContent="WASD drive/walk · E exit/enter · V walking view";document.querySelector("#debug")!.append(help);
 let previous=-1,previousGeneration=-1;
-engine.runRenderLoop(()=>{if(ready&&(ticks!==previous||generation!==previousGeneration)){spheres.forEach((m,i)=>m.position.copyFrom(pos(i)));tires.forEach((m,i)=>{const w=body.wheels[i];m.position.set(w.x,w.y,w.z);const left=pos(w.mount>=30?30:6),right=pos(w.mount>=30?32:8);
+engine.runRenderLoop(()=>{if(exitPending&&ready&&Math.abs(body.speed)<=1)toggleWalk();if(ready&&(ticks!==previous||generation!==previousGeneration)){spheres.forEach((m,i)=>m.position.copyFrom(pos(i)));tires.forEach((m,i)=>{const w=body.wheels[i];m.position.set(w.x,w.y,w.z);const left=pos(w.mount>=30?30:6),right=pos(w.mount>=30?32:8);
 const x=right.subtract(left).normalize(),forward=pos(31).subtract(pos(7)).normalize();
 const y=Vector3.Cross(forward,x).normalize(),z=Vector3.Cross(x,y).normalize();
 if(y.lengthSquared()>.5){const q=Quaternion.RotationQuaternionFromAxis(x,y,z);m.rotationQuaternion=q.multiply(Quaternion.RotationAxis(Vector3.Up(),w.angle)).multiply(Quaternion.RotationAxis(Vector3.Right(),w.spin)).multiply(Quaternion.RotationAxis(Vector3.Forward(),-Math.PI/2));}});MeshBuilder.CreateLineSystem("beams",{lines:body.beams.map(b=>[pos(b.a),pos(b.broken?b.a:b.b)]),instance:lines},scene);const x=pos(20).subtract(pos(18)).normalize(),f=pos(31).subtract(pos(7)).normalize(),y=Vector3.Cross(f,x).normalize(),z=Vector3.Cross(x,y).normalize();if(y.lengthSquared()>.5){shell.position.copyFrom(pos(19));shell.rotationQuaternion=Quaternion.RotationQuaternionFromAxis(x,y,z);}
@@ -66,5 +71,5 @@ const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.
 if(!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
 walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}scene.render();
-stats.textContent="ROADVERSE · Phase 8\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+body.gear+"\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+stats.textContent="ROADVERSE · Phase 8.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+body.gear+"\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
