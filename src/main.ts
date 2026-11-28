@@ -59,7 +59,32 @@ for(const x of [-1,1]){
 
 for(const x of [-.63,.63]){}
 for(const x of [-.91,.91]){detail("mirror mount",x*.86,.60,.66,.25,.09,.15,black);detail("mirror",x*.94,.65,.66,.28,.15,.23,paint);for(const z of [-.65,.45])detail("door handle",x*1.06,.34,z,.035,.035,.19,chrome);}
-for(const tire of tires){const rim=MeshBuilder.CreateCylinder("alloy rim",{diameter:.46,height:.25,tessellation:48},scene);rim.parent=tire;rim.material=chrome;for(const side of [-1,1]){const ring=MeshBuilder.CreateTorus("rubber shoulder",{diameter:.61,thickness:.065,tessellation:64},scene);ring.parent=tire;ring.position.y=side*.10;ring.material=tireMat;}for(let j=0;j<10;j++){const spoke=MeshBuilder.CreateBox("spoke",{width:.035,height:.012,depth:.19},scene);spoke.parent=rim;spoke.rotation.y=j*Math.PI/5;spoke.position.y=.14;spoke.material=black;const outer=spoke.clone("outer spoke");outer.position.y=-.14;}}
+const brakeMetal=material("brushed brake steel",new Color3(.36,.37,.39),.65,.48);
+const treadMat=material("tread grooves",new Color3(.012,.012,.014),0,1);treadMat.specularIntensity=.04;
+for(const tire of tires){
+ const ring=MeshBuilder.CreateTorus("alloy outer lip",{diameter:.44,thickness:.026,tessellation:64},scene);ring.parent=tire;ring.position.y=.137;ring.material=chrome;
+ const other=ring.clone("inner lip");other.position.y=-.137;
+ const disc=MeshBuilder.CreateCylinder("brake disc",{diameter:.35,height:.018,tessellation:48},scene);disc.parent=tire;disc.position.y=.125;disc.material=brakeMetal;
+ const disc2=disc.clone("reverse disc");disc2.position.y=-.125;
+ const hub=MeshBuilder.CreateCylinder("wheel hub",{diameter:.105,height:.29,tessellation:32},scene);hub.parent=tire;hub.material=chrome;
+ for(const side of [-1,1]){
+ const shoulder=MeshBuilder.CreateTorus("rubber shoulder",{diameter:.61,thickness:.065,tessellation:64},scene);shoulder.parent=tire;shoulder.position.y=side*.10;shoulder.material=tireMat;
+ for(let j=0;j<10;j++){const angle=j*Math.PI/5;const spoke=MeshBuilder.CreateBox("alloy spoke",{width:.027,height:.018,depth:.17},scene);spoke.parent=tire;spoke.position.set(Math.sin(angle)*.125,side*.145,Math.cos(angle)*.125);spoke.rotation.y=angle;spoke.material=chrome;}
+ for(let j=0;j<5;j++){const angle=j*Math.PI*2/5;const lug=MeshBuilder.CreateCylinder("lug nut",{diameter:.018,height:.012,tessellation:6},scene);lug.parent=tire;lug.position.set(Math.sin(angle)*.038,side*.15,Math.cos(angle)*.038);lug.material=brakeMetal;}
+ }
+ for(const y of [-.065,0,.065]){const groove=MeshBuilder.CreateTorus("circumferential tread",{diameter:.679,thickness:.008,tessellation:64},scene);groove.parent=tire;groove.position.y=y;groove.material=treadMat;}
+}
+const lens=material("clear lamp lens",new Color3(.8,.85,.92),0,.12);lens.alpha=.22;lens.transparencyMode=PBRMaterial.PBRMATERIAL_ALPHABLEND;
+for(const side of [-1,1]){
+ for(let j=0;j<3;j++){trim("LED projector",side*.59+(j-1)*.12,.265,2.438,.085,.045,.028,lamp);}
+ trim("headlamp lens",side*.59,.275,2.465,.48,.115,.018,lens);
+ for(let j=0;j<5;j++)trim("tail LED segment",side*.59+(j-2)*.08,.29,-2.455,.045,.025,.02,tail);
+ trim("rear reflector",side*.66,-.20,-2.41,.20,.035,.035,tail);
+ trim("exhaust surround",side*.62,-.31,-2.37,.23,.10,.16,chrome);
+ trim("exhaust opening",side*.62,-.31,-2.46,.18,.065,.025,black);
+ trim("underbody rail",side*.58,-.40,0,.12,.06,2.5,black);
+}
+trim("undertray",0,-.39,0,1.12,.06,3.1,black);
 const modelState="Original curved sedan";
 let showSkeleton=false;const toggle=document.createElement("button");toggle.textContent="Show skeleton";document.querySelector("#debug")!.append(toggle);
 function visibility(){spheres.forEach(s=>s.isVisible=showSkeleton);lines.isVisible=showSkeleton;shell.setEnabled(!showSkeleton);}
@@ -108,5 +133,5 @@ const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.
 if(!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
 walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}scene.render();
-stats.textContent="ROADVERSE · Phase 9.2\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+stats.textContent="ROADVERSE · Phase 9.2.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
