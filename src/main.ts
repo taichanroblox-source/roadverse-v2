@@ -16,20 +16,20 @@ const body=new SoftBody();const nodeMat=new StandardMaterial("node",scene);nodeM
 const spheres=body.nodes.map((_,i)=>{const m=MeshBuilder.CreateSphere("node"+i,{diameter:.16},scene);m.material=nodeMat;return m;});
 const pos=(i:number)=>{const n=body.nodes[i];return new Vector3(n.x,n.y,n.z);};
 const lines=MeshBuilder.CreateLineSystem("beams",{lines:body.beams.map(b=>[pos(b.a),pos(b.broken?b.a:b.b)]),updatable:true},scene);lines.color=new Color3(.9,.65,.25);
-const tireMat=new StandardMaterial("tire",scene);tireMat.diffuseColor=new Color3(.035,.035,.04);
-const tires=body.wheels.map((_,i)=>{const tire=MeshBuilder.CreateCylinder("tire"+i,{diameter:.68,height:.24,tessellation:32},scene);tire.rotationQuaternion=Quaternion.Identity();tire.material=tireMat;shadows.addShadowCaster(tire);return tire;});
+const tireMat=new PBRMaterial("matte rubber",scene);tireMat.albedoColor=new Color3(.035,.035,.038);tireMat.metallic=0;tireMat.roughness=.98;tireMat.specularIntensity=.12;
+const tires=body.wheels.map((_,i)=>{const tire=MeshBuilder.CreateCylinder("tire"+i,{diameter:.68,height:.24,tessellation:64},scene);tire.rotationQuaternion=Quaternion.Identity();tire.material=tireMat;shadows.addShadowCaster(tire);return tire;});
 const shell=new TransformNode("sedanPrototype",scene);
 function material(name:string,color:Color3,metal:number,rough:number){const p=new PBRMaterial(name,scene);p.albedoColor=color;p.metallic=metal;p.roughness=rough;return p;}
-const paint=material("metallic graphite",new Color3(.16,.22,.30),.72,.22);paint.clearCoat.isEnabled=true;paint.clearCoat.intensity=1;paint.clearCoat.roughness=.12;
+const paint=material("metallic graphite",new Color3(.16,.22,.30),.72,.22);paint.clearCoat.isEnabled=true;paint.clearCoat.intensity=1;paint.clearCoat.roughness=.18;
 const glass=material("smoked glass",new Color3(.035,.065,.095),.35,.12);
 const chrome=material("polished alloy",new Color3(.75,.78,.82),.9,.2);
 const black=material("grille",new Color3(.025,.028,.033),.15,.5);
 const lamp=material("headlamp",new Color3(.8,.85,.9),.2,.15);lamp.emissiveColor=new Color3(.45,.48,.5);
 const tail=material("tail lamp",new Color3(.55,.015,.02),.2,.2);tail.emissiveColor=new Color3(.22,.005,.005);
 function loft(name:string,sections:number[][],mat:PBRMaterial,arch=false){
- const vertices:number[]=[],indices:number[]=[],normals:number[]=[];const count=48,steps=(sections.length-1)*8;
+ const vertices:number[]=[],indices:number[]=[],normals:number[]=[];const count=64,steps=(sections.length-1)*8;
  for(let i=0;i<=steps;i++){const k=Math.min(sections.length-2,Math.floor(i/8)),t=i/8-k;const q=sections[k].map((v,j)=>{const a=sections[Math.max(0,k-1)][j],b=v,c=sections[k+1][j],d=sections[Math.min(sections.length-1,k+2)][j];return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);});const [z,w,low,high]=q;
- for(let j=0;j<count;j++){const angle=j/count*Math.PI*2,x=Math.cos(angle)*w;let y=(low+high)/2+Math.sin(angle)*(high-low)/2;if(arch&&Math.abs(x)>.67){const d=Math.min(Math.abs(z-1.6),Math.abs(z+1.6));if(d<.39)y=Math.max(y,.0+Math.sqrt(.39*.39-d*d));}vertices.push(x,y,z);}
+ for(let j=0;j<count;j++){const angle=j/count*Math.PI*2,x=Math.cos(angle)*w;let y=(low+high)/2+Math.sin(angle)*(high-low)/2;if(arch&&Math.abs(x)>.67&&Math.sin(angle)<0){const d=Math.min(Math.abs(z-1.6),Math.abs(z+1.6));if(d<.39)y=Math.max(y,-.32+Math.sqrt(.39*.39-d*d));}vertices.push(x,y,z);}
  }
  for(let i=0;i<steps;i++)for(let j=0;j<count;j++){const a=i*count+j,b=i*count+(j+1)%count,c=a+count,d=b+count;indices.push(a,b,c,b,d,c);}
  for(let j=1;j<count-1;j++){indices.push(0,j+1,j,steps*count,steps*count+j,steps*count+j+1);}
@@ -39,10 +39,10 @@ loft("sculpted body",[[-2.425,.65,.04,.39],[-2.25,.86,-.22,.49],[-1.65,.93,-.22,
 loft("curved glazing",[[-1.45,.68,.42,.48],[-1.0,.77,.43,.89],[-.55,.78,.44,1.11],[.35,.76,.44,1.13],[.8,.73,.43,.91],[1.25,.66,.42,.48]],glass);
 loft("roof",[[-.85,.59,.92,.96],[-.5,.65,1.02,1.14],[.35,.64,1.03,1.15],[.65,.57,.92,.99]],paint);
 function detail(name:string,x:number,y:number,z:number,sx:number,sy:number,sz:number,mat:PBRMaterial){const b=MeshBuilder.CreateSphere(name,{diameter:1,segments:24},scene);b.scaling.set(sx,sy,sz);b.position.set(x,y,z);b.parent=shell;b.material=mat;return b;}
-detail("front grille",0,.20,2.39,1.05,.35,.13,black);
-for(const x of [-.63,.63]){detail("headlight",x,.35,2.32,.52,.11,.22,lamp);detail("rear light",x,.37,-2.32,.53,.10,.22,tail);}
-for(const x of [-.91,.91]){detail("mirror",x,.68,.66,.28,.15,.23,paint);for(const z of [-.65,.45])detail("door handle",x,.42,z,.045,.045,.23,chrome);}
-for(const tire of tires){const rim=MeshBuilder.CreateCylinder("alloy rim",{diameter:.46,height:.25,tessellation:48},scene);rim.parent=tire;rim.material=chrome;for(let j=0;j<10;j++){const spoke=MeshBuilder.CreateBox("spoke",{width:.035,height:.012,depth:.19},scene);spoke.parent=rim;spoke.rotation.y=j*Math.PI/5;spoke.position.y=.13;spoke.material=black;}}
+detail("front grille",0,.20,2.35,1.05,.35,.18,black);
+for(const x of [-.63,.63]){detail("headlight",x*.86,.30,2.25,.52,.11,.28,lamp);detail("rear light",x*.86,.34,-2.25,.53,.10,.28,tail);}
+for(const x of [-.91,.91]){detail("mirror mount",x*.86,.60,.66,.25,.09,.15,black);detail("mirror",x*.94,.65,.66,.28,.15,.23,paint);for(const z of [-.65,.45])detail("door handle",x*.82,.42,z,.09,.045,.23,chrome);}
+for(const tire of tires){const rim=MeshBuilder.CreateCylinder("alloy rim",{diameter:.46,height:.25,tessellation:48},scene);rim.parent=tire;rim.material=chrome;for(const side of [-1,1]){const ring=MeshBuilder.CreateTorus("rubber shoulder",{diameter:.61,thickness:.065,tessellation:64},scene);ring.parent=tire;ring.position.y=side*.10;ring.material=tireMat;}for(let j=0;j<10;j++){const spoke=MeshBuilder.CreateBox("spoke",{width:.035,height:.012,depth:.19},scene);spoke.parent=rim;spoke.rotation.y=j*Math.PI/5;spoke.position.y=.13;spoke.material=black;}}
 const modelState="Original curved sedan";
 let showSkeleton=false;const toggle=document.createElement("button");toggle.textContent="Show skeleton";document.querySelector("#debug")!.append(toggle);
 function visibility(){spheres.forEach(s=>s.isVisible=showSkeleton);lines.isVisible=showSkeleton;shell.setEnabled(!showSkeleton);}
@@ -90,5 +90,5 @@ const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.
 if(!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
 walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}scene.render();
-stats.textContent="ROADVERSE · Phase 9.1.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+stats.textContent="ROADVERSE · Phase 9.1.2\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
