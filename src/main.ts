@@ -255,7 +255,39 @@ const cityCollision=new CollisionGrid(cityColliders);worker.postMessage({type:"w
 // Permanent visual deformation, updated only when damage changes.
 // Shared deformation field for body and all attached exterior geometry.
 // Reference concept: Rigs of Rods FlexBody; implementation written independently.
-const damageMeshes=[...shell.getChildMeshes(true).filter((mesh):mesh is Mesh=>mesh instanceof Mesh),panel];
+// Partition the existing continuous exterior into independent panel meshes.
+{
+ const positions=exteriorBody.getVerticesData("position")!;
+ const normals=exteriorBody.getVerticesData("normal")!;
+ const indices=exteriorBody.getIndices()!;
+ const groups=new Map<string,number[]>();
+ for(let i=0;i<indices.length;i+=3){
+ const a=indices[i],b=indices[i+1],c=indices[i+2];
+ const x=(positions[a*3]+positions[b*3]+positions[c*3])/3;
+ const y=(positions[a*3+1]+positions[b*3+1]+positions[c*3+1])/3;
+ const z=(positions[a*3+2]+positions[b*3+2]+positions[c*3+2])/3;
+ const side=x<0?"left":"right";
+ const name=z>2.12?"front bumper":z< -2.12?"rear bumper":z>1.12?(y>.27&&Math.abs(x)<.77?"bonnet":side+" front fender"):z< -1.12?(y>.27&&Math.abs(x)<.77?"trunk":side+" rear fender"):y< -.24?side+" rocker":side+(z>0?" front door":" rear door");
+ const list=groups.get(name)||[];list.push(a,b,c);groups.set(name,list);
+ }
+ for(const [name,list] of groups){
+ const map=new Map<number,number>(),p:number[]=[],n:number[]=[],ix:number[]=[];
+ for(const old of list){let v=map.get(old);if(v===undefined){v=p.length/3;map.set(old,v);p.push(positions[old*3],positions[old*3+1],positions[old*3+2]);n.push(normals[old*3],normals[old*3+1],normals[old*3+2]);}ix.push(v);}
+ const mesh=new Mesh(name,scene),data=new VertexData();data.positions=p;data.normals=n;data.indices=ix;data.applyToMesh(mesh);mesh.parent=shell;mesh.material=paint;mesh.receiveShadows=true;shadows.addShadowCaster(mesh);
+ }
+ exteriorBody.setEnabled(false);
+}
+for(const side of [-1,1]){
+ for(let j=0;j<3;j++){
+ const x=side*.59+(j-1)*.12;
+ detail("projector chrome bowl",x,.265,2.448,.105,.075,.035,chrome);
+ detail("projector optical lens",x,.265,2.475,.065,.052,.035,lens);
+ detail("projector light core",x,.265,2.47,.036,.034,.016,lamp);
+ }
+ detail("curved headlight cover",side*.59,.275,2.474,.49,.125,.048,lens);
+ for(let j=0;j<9;j++)detail("rear optical LED",side*.59+(j-4)*.045,.315,-2.468,.034,.027,.018,tail);
+}
+const damageMeshes=[...shell.getChildMeshes(true).filter((mesh):mesh is Mesh=>mesh instanceof Mesh&&mesh!==exteriorBody),panel];
 const originalDamageMeshes=damageMeshes.map(mesh=>({mesh,positions:Array.from(mesh.getVerticesData("position")??[]),normals:Array.from(mesh.getVerticesData("normal")??[]),indices:Array.from(mesh.getIndices()??[]),offset:mesh.position.clone(),scale:mesh.scaling.clone()})).filter(item=>item.positions.length>0);
 const looseParts=damageMeshes.filter(mesh=>/lamp housing|mirror|rear bumper insert|grille surround/.test(mesh.name)).map(mesh=>({mesh,original:mesh.position.clone(),rotation:mesh.rotation.clone(),fall:0,loose:false}));
 function updateLooseParts(dt:number){
