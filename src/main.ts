@@ -242,6 +242,46 @@ function updateDamage(){
  item.mesh.setVerticesData("position",v,true);item.mesh.setVerticesData("normal",normals,true);item.mesh.refreshBoundingInfo();
  }
 }
+
+// Lightweight traffic and pedestrian agents on the existing road grid.
+const trafficCars:{root:TransformNode;axis:number;lane:number;dir:number;s:number;speed:number}[]=[];
+const npcPaint=[new StandardMaterial("npc silver",scene),new StandardMaterial("npc blue",scene),new StandardMaterial("npc white",scene)];
+npcPaint[0].diffuseColor=new Color3(.55,.57,.61);npcPaint[1].diffuseColor=new Color3(.12,.24,.42);npcPaint[2].diffuseColor=new Color3(.85,.85,.82);
+const npcGlass=new StandardMaterial("npc glass",scene);npcGlass.diffuseColor=new Color3(.10,.16,.22);
+const npcRubber=new StandardMaterial("npc rubber",scene);npcRubber.diffuseColor=new Color3(.045,.045,.045);npcRubber.specularColor=Color3.Black();
+function npcBox(root:TransformNode,name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:StandardMaterial){const b=MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);b.parent=root;b.position.set(x,y,z);b.material=mat;return b;}
+for(let i=0;i<30;i++){
+ const axis=i%2,dir=i%4<2?1:-1,lane=roads[Math.floor(i/2)%5],root=new TransformNode("traffic "+i,scene);
+ npcBox(root,"body",0,.56,0,1.8,.65,4.3,npcPaint[i%3]);npcBox(root,"cabin",0,1.02,-.15,1.45,.55,2.1,npcGlass);
+ for(const x of [-.85,.85])for(const z of [-1.35,1.35]){const wheel=MeshBuilder.CreateCylinder("npc wheel",{diameter:.64,height:.22,tessellation:12},scene);wheel.parent=root;wheel.position.set(x,.32,z);wheel.rotation.z=Math.PI/2;wheel.material=npcRubber;}
+ root.rotation.y=axis?dir*Math.PI/2:dir===1?0:Math.PI;
+ trafficCars.push({root,axis,lane,dir,s:-440+((i*97)%880),speed:0});
+}
+const pedestrians:{root:TransformNode;legs:Mesh[];axis:number;lane:number;s:number;dir:number;phase:number}[]=[];
+const skin=new StandardMaterial("pedestrian skin",scene);skin.diffuseColor=new Color3(.66,.48,.35);
+const clothing=new StandardMaterial("pedestrian clothing",scene);clothing.diffuseColor=new Color3(.24,.34,.48);
+for(let i=0;i<24;i++){const root=new TransformNode("pedestrian "+i,scene),axis=i%2,dir=i%4<2?1:-1,lane=roads[Math.floor(i/2)%5]+(i%3===0?-6.3:6.3);
+ npcBox(root,"torso",0,1.12,0,.40,.58,.24,clothing);const head=MeshBuilder.CreateSphere("head",{diameter:.25,segments:8},scene);head.parent=root;head.position.y=1.55;head.material=skin;
+ const legs=[-.11,.11].map(x=>npcBox(root,"leg",x,.40,0,.15,.76,.16,npcRubber));for(const x of [-.26,.26])npcBox(root,"arm",x,1.07,0,.12,.52,.13,clothing);
+ pedestrians.push({root,legs,axis,lane,s:-300+(i*73)%600,dir,phase:i});
+}
+function updateAgents(dt:number){
+ const time=(performance.now()/1000)%60;
+ for(const c of trafficCars){
+ const cross=roads.find(v=>(v-c.s)*c.dir>0&&(v-c.s)*c.dir<22);
+ const q=(time+c.axis*30)%60;let target=10;
+ if(cross!==undefined&&q>=25)target=Math.min(target,Math.max(0,((cross-c.s)*c.dir-9)*.7));
+ for(const other of trafficCars){if(other===c||other.axis!==c.axis||other.lane!==c.lane||other.dir!==c.dir)continue;const gap=(other.s-c.s)*c.dir;if(gap>0&&gap<20)target=Math.min(target,Math.max(0,(gap-6)*.65));}
+ const lateral=c.lane+(c.axis?c.dir:-c.dir)*2.5;
+ const player=body.nodes[19];if(player){const gap=((c.axis?player.x:player.z)-c.s)*c.dir;if(gap>0&&gap<20&&Math.abs((c.axis?player.z:player.x)-lateral)<2.3)target=Math.min(target,Math.max(0,(gap-6)*.65));}
+ c.speed+=Math.max(-5*dt,Math.min(2*dt,target-c.speed));c.s+=c.dir*c.speed*dt;if(Math.abs(c.s)>480)c.s=-c.dir*480;
+ const x=c.axis?c.s:lateral,z=c.axis?lateral:c.s;c.root.position.set(x,terrainHeight(x,z),z);
+ }
+ for(const p of pedestrians){const cross=roads.find(v=>(v-p.s)*p.dir>=0&&(v-p.s)*p.dir<8);const q=(time+p.axis*30)%60;const moving=cross===undefined||q<25;p.s+=moving?p.dir*1.25*dt:0;if(Math.abs(p.s)>320)p.s=-p.dir*320;
+ const x=p.axis?p.s:p.lane,z=p.axis?p.lane:p.s;p.root.position.set(x,terrainHeight(x,z)+.02,z);p.root.rotation.y=p.axis?p.dir*Math.PI/2:p.dir===1?0:Math.PI;if(moving)p.phase+=dt*7;p.legs.forEach((leg,i)=>leg.rotation.x=moving?Math.sin(p.phase+i*Math.PI)*.35:0);
+ }
+}
+
 let paused=false,ticks=0,physicsMs=0,last=performance.now(),generation=0,ready=false;
 const stats=document.querySelector("#stats")!;
 worker.onmessage=(e:MessageEvent<{generation:number;nodes:typeof body.nodes;beams:typeof body.beams;wheels:typeof body.wheels;ticks:number;ms:number;rpm:number;gear:number;speed:number;steer:number;reversing:boolean;damage:number[]}>)=>{const s=e.data;if(s.generation!==generation)return;body.nodes=s.nodes;body.beams=s.beams;body.wheels=s.wheels;body.rpm=s.rpm;body.gear=s.gear;body.speed=s.speed;body.steer=s.steer;body.reversing=s.reversing;body.damage=s.damage;ticks=s.ticks;physicsMs=s.ms;last=performance.now();ready=true;};
@@ -290,6 +330,6 @@ const nx=walkPos.x+(Math.sin(yaw)*f+Math.cos(yaw)*s)*scale,nz=walkPos.z+(Math.co
 const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.z),dx=nx-c.x,dz=nz-c.z;
 if(!cityCollision.blocked(nx,nz,.28)&&!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
-walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),terrainHeight(walkPos.x,walkPos.z)+(thirdPerson?2.2:1.65),walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();updateSignals();scene.render();
-stats.textContent="ROADVERSE · Phase 14.0.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),terrainHeight(walkPos.x,walkPos.z)+(thirdPerson?2.2:1.65),walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();updateSignals();updateAgents(frame);scene.render();
+stats.textContent="ROADVERSE · Phase 11.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
