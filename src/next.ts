@@ -1,5 +1,5 @@
 import {createSedan} from "./next-car";
-import {Engine,Scene,Vector3,ArcRotateCamera,HemisphericLight,DirectionalLight,ShadowGenerator,MeshBuilder,PBRMaterial,Color3,CubeTexture,DefaultRenderingPipeline,SSAO2RenderingPipeline,HavokPlugin,PhysicsAggregate,PhysicsShapeType} from "@babylonjs/core";
+import {Engine,Scene,Vector3,ArcRotateCamera,HemisphericLight,DirectionalLight,ShadowGenerator,MeshBuilder,PBRMaterial,Color3,CubeTexture,DefaultRenderingPipeline,SSAO2RenderingPipeline,HavokPlugin,PhysicsAggregate,PhysicsShapeType,Quaternion} from "@babylonjs/core";
 import HavokPhysics from "@babylonjs/havok";
 async function start(){
  const canvas=document.querySelector<HTMLCanvasElement>("#view")!;
@@ -23,7 +23,24 @@ async function start(){
  for(let i=-8;i<=8;i++){const stripe=MeshBuilder.CreateBox("lane marking",{width:.12,height:.012,depth:2.5},scene);stripe.position.set(0,.012,i*5);stripe.material=road;}
  const curbMat=new PBRMaterial("concrete",scene);curbMat.albedoColor=new Color3(.45,.45,.43);curbMat.roughness=.85;
  for(const side of [-1,1]){const curb=MeshBuilder.CreateBox("curb",{width:.35,height:.15,depth:90},scene);curb.position.set(side*5,.075,0);curb.material=curbMat;curb.receiveShadows=true;shadows.addShadowCaster(curb);new PhysicsAggregate(curb,PhysicsShapeType.BOX,{mass:0},scene);}
- createSedan(scene,shadows);
+ const car=createSedan(scene,shadows);
+ const chassis=MeshBuilder.CreateBox("vehicle collider",{width:1.8,height:.65,depth:4.5},scene);chassis.position.set(0,.65,0);chassis.isVisible=false;chassis.rotationQuaternion=Quaternion.Identity();
+ const vehicle=new PhysicsAggregate(chassis,PhysicsShapeType.BOX,{mass:1000,friction:.35,restitution:.1},scene);
+ const keys=new Set<string>();window.addEventListener("keydown",e=>{keys.add(e.code);if(["KeyW","KeyA","KeyS","KeyD","Space"].includes(e.code))e.preventDefault();});window.addEventListener("keyup",e=>keys.delete(e.code));window.addEventListener("blur",()=>keys.clear());
+ scene.onBeforeRenderObservable.add(()=>{
+ const dt=Math.min(.05,engine.getDeltaTime()/1000);
+ const forward=Vector3.TransformNormal(Vector3.Forward(),chassis.computeWorldMatrix(true)).normalize();
+ const v=vehicle.body.getLinearVelocity();const speed=Vector3.Dot(v,forward);
+ const throttle=Number(keys.has("KeyW"))-Number(keys.has("KeyS"));
+ const steer=Number(keys.has("KeyD"))-Number(keys.has("KeyA"));
+ const target=Math.max(-5,Math.min(12,speed+throttle*5*dt));
+ const desired=forward.scale(keys.has("Space")?speed*.8:target*(throttle?1:Math.pow(.85,dt)));
+ vehicle.body.setLinearVelocity(new Vector3(desired.x,v.y,desired.z));
+ vehicle.body.setAngularVelocity(new Vector3(0,steer*Math.min(1,Math.abs(speed)/2)*Math.sign(speed),0));
+ car.position.copyFrom(chassis.position);car.position.y-=.325;car.rotationQuaternion=chassis.rotationQuaternion!.clone();
+ camera.target=Vector3.Lerp(camera.target,car.position.add(new Vector3(0,.8,0)),Math.min(1,dt*6));
+ });
+
  camera.setTarget(new Vector3(0,.8,0));
  const box=MeshBuilder.CreateBox("physics test",{size:1},scene);box.position.set(4,4,0);const paint=new PBRMaterial("test paint",scene);paint.albedoColor=new Color3(.08,.2,.4);paint.metallic=.6;paint.roughness=.23;box.material=paint;shadows.addShadowCaster(box);
  const rigid=new PhysicsAggregate(box,PhysicsShapeType.BOX,{mass:10,restitution:.3},scene);
