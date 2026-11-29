@@ -23,6 +23,16 @@ async function start(){
  for(let i=-8;i<=8;i++){const stripe=MeshBuilder.CreateBox("lane marking",{width:.12,height:.012,depth:2.5},scene);stripe.position.set(0,.012,i*5);stripe.material=road;}
  const curbMat=new PBRMaterial("concrete",scene);curbMat.albedoColor=new Color3(.45,.45,.43);curbMat.roughness=.85;
  for(const side of [-1,1]){const curb=MeshBuilder.CreateBox("curb",{width:.35,height:.15,depth:90},scene);curb.position.set(side*5,.075,0);curb.material=curbMat;curb.receiveShadows=true;shadows.addShadowCaster(curb);new PhysicsAggregate(curb,PhysicsShapeType.BOX,{mass:0},scene);}
+ const buildings=new PBRMaterial("building",scene);buildings.albedoColor=new Color3(.52,.55,.58);buildings.roughness=.8;
+ const windows=new PBRMaterial("windows",scene);windows.albedoColor=new Color3(.12,.2,.28);windows.metallic=.4;windows.roughness=.25;
+ for(const side of [-1,1])for(let i=0;i<8;i++){const height=4+(i%4)*2;const b=MeshBuilder.CreateBox("building",{width:8,height,depth:8},scene);b.position.set(side*12,height/2,-40+i*11);b.material=buildings;b.receiveShadows=true;shadows.addShadowCaster(b);new PhysicsAggregate(b,PhysicsShapeType.BOX,{mass:0},scene);
+ for(let floor=1;floor<height;floor+=2)for(let j=-1;j<=1;j++){const w=MeshBuilder.CreateBox("window",{width:.025,height:.9,depth:1.5},scene);w.position.set(side*7.98,floor,b.position.z+j*2.2);w.material=windows;}}
+ const trafficMat=new PBRMaterial("traffic",scene);trafficMat.albedoColor=new Color3(.65,.22,.13);trafficMat.metallic=.45;trafficMat.roughness=.35;
+ const traffic=Array.from({length:6},(_,i)=>{const m=MeshBuilder.CreateBox("traffic",{width:1.65,height:.85,depth:3.8},scene);m.position.set(i%2?2.5:-2.5,.65,-40+i*14);m.material=trafficMat;return m;});
+ let night=false,rain=false;document.querySelector("#night")?.addEventListener("click",()=>{night=!night;sun.intensity=night?.12:2;sky.intensity=night?.18:.65;scene.environmentIntensity=night?.3:1;});
+ document.querySelector("#rain")?.addEventListener("click",()=>{rain=!rain;asphalt.roughness=rain?.22:.94;scene.fogMode=rain?Scene.FOGMODE_EXP2:Scene.FOGMODE_NONE;scene.fogDensity=.025;});
+ let audio:AudioContext|undefined,osc:OscillatorNode|undefined,gain:GainNode|undefined;document.querySelector("#sound")?.addEventListener("click",()=>{if(!audio){audio=new AudioContext();osc=audio.createOscillator();gain=audio.createGain();osc.type="triangle";osc.frequency.value=45;gain.gain.value=.025;osc.connect(gain);gain.connect(audio.destination);osc.start();}else if(audio.state==="running"){void audio.suspend();return;}void audio.resume();});
+ document.querySelector("#quality")?.addEventListener("click",()=>{const low=engine.getHardwareScalingLevel()===1;engine.setHardwareScalingLevel(low?1.5:1);pipeline.samples=low?1:4;});
  const model=createSedan(scene,shadows);const car=model.root;const cockpit=new UniversalCamera('cockpit',new Vector3(.39,1.16,-.05),scene);cockpit.parent=car;cockpit.rotation.set(0,0,0);cockpit.minZ=.025;let insideView=false;document.querySelector('#camera')?.addEventListener('click',()=>{insideView=!insideView;model.cabin.isVisible=!insideView;scene.activeCamera=insideView?cockpit:camera;});let steering=0,previousSpeed=0,visualPitch=0,visualRoll=0;
  const chassis=MeshBuilder.CreateBox("vehicle collider",{width:1.8,height:.65,depth:4.5},scene);chassis.position.set(0,.65,0);chassis.isVisible=false;chassis.rotationQuaternion=Quaternion.Identity();
  const vehicle=new PhysicsAggregate(chassis,PhysicsShapeType.BOX,{mass:1000,friction:.35,restitution:.1},scene);
@@ -38,6 +48,7 @@ async function start(){
  const dt=Math.min(.05,engine.getDeltaTime()/1000);for(const d of debris){d.fall+=dt*2;d.mesh.position.y=Math.max(.08,d.mesh.position.y-d.fall*dt);}
  const forward=Vector3.TransformNormal(Vector3.Forward(),chassis.computeWorldMatrix(true)).normalize();
  const v=vehicle.body.getLinearVelocity();const speed=Vector3.Dot(v,forward);
+ for(const m of traffic){m.position.z+=(m.position.x>0?1:-1)*4*dt;if(m.position.z>45)m.position.z=-45;if(m.position.z< -45)m.position.z=45;}if(osc&&audio)osc.frequency.setTargetAtTime(45+Math.abs(speed)*5,audio.currentTime,.1);
  const throttle=Number(keys.has("KeyW"))-Number(keys.has("KeyS"));
  const steer=Number(keys.has("KeyD"))-Number(keys.has("KeyA"));steering+=(steer-steering)*Math.min(1,dt*6);
  const target=Math.max(-5,Math.min(12,speed+throttle*5*dt));
