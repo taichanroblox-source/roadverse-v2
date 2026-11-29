@@ -90,7 +90,7 @@ const tireMat=new PBRMaterial("matte rubber",scene);tireMat.albedoColor=new Colo
 const tires=body.wheels.map((_,i)=>{const tire=MeshBuilder.CreateCylinder("tire"+i,{diameter:.68,height:.24,tessellation:128},scene);tire.rotationQuaternion=Quaternion.Identity();tire.material=tireMat;shadows.addShadowCaster(tire);return tire;});
 const shell=new TransformNode("sedanPrototype",scene);
 function material(name:string,color:Color3,metal:number,rough:number){const p=new PBRMaterial(name,scene);p.albedoColor=color;p.metallic=metal;p.roughness=rough;return p;}
-const paint=material("metallic graphite",new Color3(.30,.38,.48),.58,.22);paint.clearCoat.isEnabled=true;paint.clearCoat.intensity=1;paint.clearCoat.roughness=.10;
+const paint=material("metallic graphite",new Color3(.085,.17,.25),.65,.19);paint.clearCoat.isEnabled=true;paint.clearCoat.intensity=1;paint.clearCoat.roughness=.10;
 const glass=material("smoked glass",new Color3(.035,.065,.095),.35,.12);
 const chrome=material("polished alloy",new Color3(.75,.78,.82),.55,.28);
 const black=material("grille",new Color3(.025,.028,.033),.15,.5);
@@ -105,9 +105,9 @@ function loft(name:string,sections:number[][],mat:PBRMaterial,arch=false){
  for(let j=1;j<count-1;j++){indices.push(0,j+1,j,steps*count,steps*count+j,steps*count+j+1);}
  VertexData.ComputeNormals(vertices,indices,normals);const data=new VertexData();data.positions=vertices;data.indices=indices;data.normals=normals;const mesh=new Mesh(name,scene);data.applyToMesh(mesh);mesh.parent=shell;mesh.material=mat;mat.backFaceCulling=false;shadows.addShadowCaster(mesh);mesh.receiveShadows=true;return mesh;
 }
-const exteriorBody=loft("sculpted body",[[-2.425,.76,-.30,.37],[-2.25,.94,-.42,.48],[-1.65,1.03,-.43,.51],[-.8,.97,-.43,.53],[0,.97,-.43,.54],[.85,.98,-.43,.52],[1.6,1.03,-.43,.47],[2.2,.94,-.39,.40],[2.425,.78,-.30,.32]],paint,true);
+const exteriorBody=loft("sculpted body",[[-2.425,.83,-.31,.30],[-2.32,.95,-.39,.40],[-2.05,1.00,-.42,.46],[-1.65,1.06,-.43,.51],[-1.25,1.02,-.43,.53],[-.8,.99,-.43,.53],[0,.98,-.43,.52],[.85,1.00,-.43,.50],[1.35,1.05,-.43,.47],[1.65,1.06,-.43,.43],[2.05,1.02,-.40,.37],[2.30,.94,-.35,.30],[2.425,.86,-.29,.26]],paint,true);
 glass.alpha=.94;glass.transparencyMode=PBRMaterial.PBRMATERIAL_ALPHABLEND;
-const glazing=loft("curved glazing",[[-1.45,.68,.42,.48],[-1.0,.77,.43,.89],[-.55,.78,.44,1.11],[.35,.76,.44,1.13],[.8,.73,.43,.91],[1.25,.66,.42,.48]],glass);
+const glazing=loft("curved glazing",[[-1.45,.68,.42,.48],[-1.10,.76,.43,.78],[-.65,.78,.44,1.03],[-.25,.78,.44,1.10],[.35,.76,.44,1.08],[.80,.73,.43,.84],[1.25,.66,.42,.48]],glass);
 // Close the side window openings between the beltline and roof.
 for(const side of [-1,1]){
  const positions:number[]=[],indices:number[]=[],normals:number[]=[];
@@ -118,11 +118,11 @@ for(const side of [-1,1]){
  const data=new VertexData();data.positions=positions;data.indices=indices;data.normals=normals;
  const pane=new Mesh("side glazing "+side,scene);data.applyToMesh(pane);pane.parent=shell;pane.material=glass;
 }
-loft("roof",[[-.85,.61,.84,.91],[-.5,.76,.94,1.12],[.35,.74,.96,1.14],[.65,.68,.85,.99]],paint);
+loft("roof",[[-.85,.61,.84,.91],[-.5,.76,.94,1.09],[.35,.74,.96,1.11],[.65,.68,.85,.94]],paint);
 function detail(name:string,x:number,y:number,z:number,sx:number,sy:number,sz:number,mat:PBRMaterial){const b=MeshBuilder.CreateSphere(name,{diameter:1,segments:24},scene);b.scaling.set(sx,sy,sz);b.position.set(x,y,z);b.parent=shell;b.material=mat;return b;}
 function trim(name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:PBRMaterial){const mesh=MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);mesh.parent=shell;mesh.position.set(x,y,z);mesh.material=mat;return mesh;}
-trim("grille surround",0,.02,2.425,1.12,.37,.045,chrome);
-trim("grille insert",0,.02,2.45,1.04,.30,.025,black);
+trim("grille surround",0,.015,2.425,1.25,.34,.045,chrome);
+trim("grille insert",0,.015,2.45,1.17,.28,.025,black);
 for(let i=0;i<7;i++)trim("grille slat",0,-.105+i*.04,2.47,1.02,.009,.012,chrome);
 trim("lower intake",0,-.24,2.42,1.35,.12,.04,black);
 trim("rear bumper insert",0,-.25,-2.42,1.42,.11,.04,black);
@@ -186,6 +186,13 @@ trim("front badge",0,.235,2.478,.09,.065,.018,chrome);
 trim("rear badge",0,.25,-2.46,.09,.065,.018,chrome);
 trim("rear plate recess",0,-.04,-2.44,.40,.14,.025,black);
 trim("rear plate",0,-.04,-2.46,.32,.10,.012,chrome);
+for(const side of [-1,1]){
+ detail("sculpted front bumper corner",side*.77,-.13,2.29,.39,.30,.32,paint);
+ detail("sculpted rear bumper corner",side*.77,-.14,-2.29,.39,.30,.32,paint);
+ trim("sport rocker accent",side*.99,-.30,-.05,.045,.055,2.35,black);
+}
+trim("front splitter",0,-.32,2.34,1.66,.055,.24,black);
+trim("rear diffuser",0,-.32,-2.34,1.43,.09,.24,black);
 trim("undertray",0,-.39,0,1.12,.06,3.1,black);
 const leather=material("leather",new Color3(.20,.12,.075),0,.83);
 const dashMat=material("dashboard",new Color3(.045,.05,.055),0,.85);
