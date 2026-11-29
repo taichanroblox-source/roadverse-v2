@@ -33,7 +33,12 @@ async function start(){
  document.querySelector("#rain")?.addEventListener("click",()=>{rain=!rain;asphalt.roughness=rain?.22:.94;scene.fogMode=rain?Scene.FOGMODE_EXP2:Scene.FOGMODE_NONE;scene.fogDensity=.025;});
  let audio:AudioContext|undefined,osc:OscillatorNode|undefined,gain:GainNode|undefined;document.querySelector("#sound")?.addEventListener("click",()=>{if(!audio){audio=new AudioContext();osc=audio.createOscillator();gain=audio.createGain();osc.type="triangle";osc.frequency.value=45;gain.gain.value=.025;osc.connect(gain);gain.connect(audio.destination);osc.start();}else if(audio.state==="running"){void audio.suspend();return;}void audio.resume();});
  document.querySelector("#quality")?.addEventListener("click",()=>{const low=engine.getHardwareScalingLevel()===1;engine.setHardwareScalingLevel(low?1.5:1);pipeline.samples=low?1:4;});
- const model=createSedan(scene,shadows);const car=model.root;const cockpit=new UniversalCamera('cockpit',new Vector3(.39,1.16,-.05),scene);cockpit.parent=car;cockpit.rotation.set(0,0,0);cockpit.minZ=.025;let insideView=false;document.querySelector('#camera')?.addEventListener('click',()=>{insideView=!insideView;model.cabin.isVisible=!insideView;scene.activeCamera=insideView?cockpit:camera;});let steering=0,previousSpeed=0,visualPitch=0,visualRoll=0;
+ const model=createSedan(scene,shadows);const car=model.root;const cockpit=new UniversalCamera('cockpit',new Vector3(.39,1.16,-.05),scene);cockpit.parent=car;cockpit.rotation.set(0,0,0);cockpit.minZ=.025;let insideView=false;document.querySelector('#camera')?.addEventListener('click',()=>{insideView=!insideView;model.cabin.isVisible=!insideView;const previous=scene.activeCamera;const next=insideView?cockpit:camera;
+ if(previous)previous.detachControl();
+ scene.postProcessRenderPipelineManager.detachCamerasFromRenderPipeline("ambient occlusion",camera);
+ scene.activeCamera=next;
+ if(!insideView){camera.attachControl(canvas,true);scene.postProcessRenderPipelineManager.attachCamerasToRenderPipeline("ambient occlusion",camera);}
+ canvas.focus();});let steering=0,previousSpeed=0,visualPitch=0,visualRoll=0;
  const chassis=MeshBuilder.CreateBox("vehicle collider",{width:1.8,height:.65,depth:4.5},scene);chassis.position.set(0,.65,0);chassis.isVisible=false;chassis.rotationQuaternion=Quaternion.Identity();
  const vehicle=new PhysicsAggregate(chassis,PhysicsShapeType.BOX,{mass:1000,friction:.35,restitution:.1},scene);
  const detachable=car.getChildMeshes().filter(m=>/bumper|headlamp|tail lamp|grille/.test(m.name));
@@ -56,7 +61,7 @@ async function start(){
  vehicle.body.setLinearVelocity(new Vector3(desired.x,v.y,desired.z));
  vehicle.body.setAngularVelocity(new Vector3(0,steering*Math.min(1,Math.abs(speed)/2)*Math.sign(speed),0));
  car.position.copyFrom(chassis.position);car.position.y-=.325;visualPitch+=(Math.max(-.035,Math.min(.035,-(speed-previousSpeed)*.035))-visualPitch)*Math.min(1,dt*5);previousSpeed=speed;visualRoll+=(steering*Math.min(.035,Math.abs(speed)*.003)-visualRoll)*Math.min(1,dt*5);car.rotationQuaternion=chassis.rotationQuaternion!.multiply(Quaternion.RotationYawPitchRoll(0,visualPitch,visualRoll));for(const w of model.wheels){w.pivot.rotation.y=w.front?steering*.38:0;w.spin.rotation.x+=speed*dt/.36;}const meter=document.querySelector("#speed");if(meter)meter.textContent=Math.round(Math.abs(speed)*3.6)+" km/h";
- camera.target=Vector3.Lerp(camera.target,car.position.add(new Vector3(0,.8,0)),Math.min(1,dt*6));
+ if(!insideView)camera.target=Vector3.Lerp(camera.target,car.position.add(new Vector3(0,.8,0)),Math.min(1,dt*6));
  });
 
  camera.setTarget(new Vector3(0,.8,0));
