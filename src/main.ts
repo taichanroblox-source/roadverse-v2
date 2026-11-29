@@ -87,7 +87,7 @@ const spheres=body.nodes.map((_,i)=>{const m=MeshBuilder.CreateSphere("node"+i,{
 const pos=(i:number)=>{const n=body.nodes[i];return new Vector3(n.x,n.y,n.z);};
 const lines=MeshBuilder.CreateLineSystem("beams",{lines:body.beams.map(b=>[pos(b.a),pos(b.broken?b.a:b.b)]),updatable:true},scene);lines.color=new Color3(.9,.65,.25);
 const tireMat=new PBRMaterial("matte rubber",scene);tireMat.albedoColor=new Color3(.035,.035,.038);tireMat.metallic=0;tireMat.roughness=.98;tireMat.specularIntensity=.12;
-const tires=body.wheels.map((_,i)=>{const tire=MeshBuilder.CreateCylinder("tire"+i,{diameter:.68,height:.24,tessellation:64},scene);tire.rotationQuaternion=Quaternion.Identity();tire.material=tireMat;shadows.addShadowCaster(tire);return tire;});
+const tires=body.wheels.map((_,i)=>{const tire=MeshBuilder.CreateCylinder("tire"+i,{diameter:.68,height:.24,tessellation:128},scene);tire.rotationQuaternion=Quaternion.Identity();tire.material=tireMat;shadows.addShadowCaster(tire);return tire;});
 const shell=new TransformNode("sedanPrototype",scene);
 function material(name:string,color:Color3,metal:number,rough:number){const p=new PBRMaterial(name,scene);p.albedoColor=color;p.metallic=metal;p.roughness=rough;return p;}
 const paint=material("metallic graphite",new Color3(.30,.38,.48),.58,.22);paint.clearCoat.isEnabled=true;paint.clearCoat.intensity=1;paint.clearCoat.roughness=.10;
@@ -97,8 +97,8 @@ const black=material("grille",new Color3(.025,.028,.033),.15,.5);
 const lamp=material("headlamp",new Color3(.8,.85,.9),.2,.15);lamp.emissiveColor=new Color3(.45,.48,.5);
 const tail=material("tail lamp",new Color3(.55,.015,.02),.2,.2);tail.emissiveColor=new Color3(.22,.005,.005);
 function loft(name:string,sections:number[][],mat:PBRMaterial,arch=false){
- const vertices:number[]=[],indices:number[]=[],normals:number[]=[];const count=96,steps=(sections.length-1)*12;
- for(let i=0;i<=steps;i++){const k=Math.min(sections.length-2,Math.floor(i/12)),t=i/12-k;const q=sections[k].map((v,j)=>{const a=sections[Math.max(0,k-1)][j],b=v,c=sections[k+1][j],d=sections[Math.min(sections.length-1,k+2)][j];return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);});const [z,w,low,high]=q;
+ const vertices:number[]=[],indices:number[]=[],normals:number[]=[];const count=192,steps=(sections.length-1)*24;
+ for(let i=0;i<=steps;i++){const k=Math.min(sections.length-2,Math.floor(i/24)),t=i/24-k;const q=sections[k].map((v,j)=>{const a=sections[Math.max(0,k-1)][j],b=v,c=sections[k+1][j],d=sections[Math.min(sections.length-1,k+2)][j];return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);});const [z,w,low,high]=q;
  for(let j=0;j<count;j++){const angle=j/count*Math.PI*2,x=Math.sign(Math.cos(angle))*Math.pow(Math.abs(Math.cos(angle)),.48)*w;let y=(low+high)/2+Math.sign(Math.sin(angle))*Math.pow(Math.abs(Math.sin(angle)),.48)*(high-low)/2;if(arch&&Math.abs(x)>.67&&Math.sin(angle)<0){const d=Math.min(Math.abs(z-1.6),Math.abs(z+1.6));if(d<.39)y=Math.max(y,-.32+Math.sqrt(.39*.39-d*d));}vertices.push(x,y,z);}
  }
  for(let i=0;i<steps;i++)for(let j=0;j<count;j++){const a=i*count+j,b=i*count+(j+1)%count,c=a+count,d=b+count;const z=(vertices[a*3+2]+vertices[c*3+2])/2;const angle=(j+.5)/count*Math.PI*2;if(arch&&z> -1.45&&z<1.25&&Math.sin(angle)>.08&&Math.abs(Math.cos(angle))<.58)continue;if(arch&&z>-.03&&z<.92&&Math.cos(angle)>.58)continue;if(name==="curved glazing"&&Math.sin(angle)<0)continue;indices.push(a,b,c,b,d,c);}
@@ -146,6 +146,7 @@ for(const tire of tires){
  const other=ring.clone("inner lip");other.position.y=-.137;
  const disc=MeshBuilder.CreateCylinder("brake disc",{diameter:.35,height:.018,tessellation:48},scene);disc.parent=tire;disc.position.y=.125;disc.material=brakeMetal;
  const disc2=disc.clone("reverse disc");disc2.position.y=-.125;
+ for(const side of [-1,1]){for(let j=0;j<24;j++){const angle=j*Math.PI/12;const vent=MeshBuilder.CreateBox("brake rotor detail",{width:.012,height:.004,depth:.035},scene);vent.parent=tire;vent.position.set(Math.sin(angle)*.145,side*.138,Math.cos(angle)*.145);vent.rotation.y=angle;vent.material=treadMat;}}
  const hub=MeshBuilder.CreateCylinder("wheel hub",{diameter:.105,height:.29,tessellation:32},scene);hub.parent=tire;hub.material=chrome;
  for(const side of [-1,1]){
  const shoulder=MeshBuilder.CreateTorus("rubber shoulder",{diameter:.61,thickness:.065,tessellation:64},scene);shoulder.parent=tire;shoulder.position.y=side*.10;shoulder.material=tireMat;
@@ -174,6 +175,17 @@ for(const side of [-1,1]){
 }
 trim("bonnet leading seam",0,.385,2.19,1.44,.012,.018,black);
 trim("trunk panel seam",0,.405,-2.17,1.42,.012,.018,black);
+for(const side of [-1,1]){
+ trim("window lower seal",side*.948,.47,-.1,.026,.025,2.18,black);
+ trim("rear quarter trim",side*.91,.43,-1.24,.025,.023,.38,chrome);
+ for(let j=0;j<9;j++)trim("intake vertical fin",side*.76+(j-4)*.024,-.15,2.393,.008,.085,.015,chrome);
+ for(let j=0;j<4;j++)trim("lamp internal reflector",side*.59+(j-1.5)*.09,.245,2.445,.065,.012,.014,chrome);
+ detail("mirror glass",side*.86,.65,.55,.20,.105,.025,chrome);
+}
+trim("front badge",0,.235,2.478,.09,.065,.018,chrome);
+trim("rear badge",0,.25,-2.46,.09,.065,.018,chrome);
+trim("rear plate recess",0,-.04,-2.44,.40,.14,.025,black);
+trim("rear plate",0,-.04,-2.46,.32,.10,.012,chrome);
 trim("undertray",0,-.39,0,1.12,.06,3.1,black);
 const leather=material("leather",new Color3(.20,.12,.075),0,.83);
 const dashMat=material("dashboard",new Color3(.045,.05,.055),0,.85);
@@ -209,12 +221,12 @@ const panel=new Mesh("curved driver door",scene);panel.parent=door;panel.materia
  const source=exteriorBody.getVerticesData("position")!;
  // Calculate normals on the complete continuous surface before splitting the door.
  const fullIndices:number[]=[],normal:number[]=[];
- const ring=96,ringRows=source.length/3/ring;
+ const ring=192,ringRows=source.length/3/ring;
  for(let i=0;i<ringRows-1;i++)for(let j=0;j<ring;j++){const a=i*ring+j,b=i*ring+(j+1)%ring,c=a+ring,d=b+ring;fullIndices.push(a,b,c,b,d,c);}
  VertexData.ComputeNormals(source,fullIndices,normal);
  exteriorBody.setVerticesData("normal",normal);
  const positions:number[]=[],normals:number[]=[],indices:number[]=[];
- const count=96,rows=source.length/3/count;
+ const count=192,rows=source.length/3/count;
  for(let i=0;i<rows-1;i++)for(let j=0;j<count;j++){
  const a=i*count+j,b=i*count+(j+1)%count,c=a+count,d=b+count;
  const z=(source[a*3+2]+source[c*3+2])/2;

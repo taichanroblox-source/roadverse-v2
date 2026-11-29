@@ -82,7 +82,7 @@ export class SoftBody {
  }
  if(depth<=0||!Number.isFinite(depth))continue;
  if(box.height!==1.7)this.recordDamage(nx,nz,box);
- for(const n of this.nodes){n.x+=nx*(depth+.001);n.z+=nz*(depth+.001);const vn=n.vx*nx+n.vz*nz;if(vn<0){n.vx-=vn*nx;n.vz-=vn*nz;}}
+ for(const n of this.nodes){n.x+=nx*(depth+.001);n.z+=nz*(depth+.001);const vn=n.vx*nx+n.vz*nz;if(vn<0){const bounce=.12*Math.min(1,Math.abs(vn)/5);n.vx-=vn*nx*(1+bounce);n.vz-=vn*nz*(1+bounce);}}
  for(const wheel of this.wheels){wheel.x=this.nodes[wheel.mount].x;wheel.z=this.nodes[wheel.mount].z;}
  }
  }
@@ -102,7 +102,7 @@ export class SoftBody {
  if(overlap<depth){depth=overlap;const sign=d>=0?1:-1;nx=x*sign;nz=z*sign;}
  }
  this.recordDamage(nx,nz,{x:3.5,z:0,hx:.5,hz:1.5,height:1.5});
- for(const n of this.nodes){n.x+=nx*(depth+.001);n.z+=nz*(depth+.001);const vn=n.vx*nx+n.vz*nz;if(vn<0){n.vx-=vn*nx;n.vz-=vn*nz;}}
+ for(const n of this.nodes){n.x+=nx*(depth+.001);n.z+=nz*(depth+.001);const vn=n.vx*nx+n.vz*nz;if(vn<0){const bounce=.12*Math.min(1,Math.abs(vn)/5);n.vx-=vn*nx*(1+bounce);n.vz-=vn*nz*(1+bounce);}}
  for(const w of this.wheels){w.x=this.nodes[w.mount].x;w.z=this.nodes[w.mount].z;}
  }
  private suspension(dt:number){
