@@ -222,9 +222,29 @@ function visibility(){spheres.forEach(s=>s.isVisible=showSkeleton);lines.isVisib
 toggle.onclick=()=>{showSkeleton=!showSkeleton;toggle.textContent=showSkeleton?"Show body":"Show skeleton";visibility();};visibility();
 const worker=new Worker(new URL("./physics.worker.ts",import.meta.url),{type:"module"});
 const cityCollision=new CollisionGrid(cityColliders);worker.postMessage({type:"world",colliders:cityColliders});
+// Permanent visual deformation, updated only when damage changes.
+const damageMeshes=[exteriorBody,glazing,panel];
+const originalDamageMeshes=damageMeshes.map(mesh=>({mesh,positions:Array.from(mesh.getVerticesData("position")!),normals:Array.from(mesh.getVerticesData("normal")!),indices:Array.from(mesh.getIndices()!)}));
+let damageKey="";
+function updateDamage(){
+ const key=body.damage.join(",");if(key===damageKey)return;damageKey=key;
+ for(const item of originalDamageMeshes){
+ const v=item.positions.slice(),isDoor=item.mesh===panel;
+ for(let i=0;i<v.length;i+=3){
+ const x=v[i]+(isDoor?.96:0),z=v[i+2]+(isDoor?.92:0);
+ const front=Math.pow(Math.max(0,z/2.425),3),rear=Math.pow(Math.max(0,-z/2.425),3);
+ const right=Math.pow(Math.max(0,x/1.03),3),left=Math.pow(Math.max(0,-x/1.03),3);
+ v[i+2]+=-body.damage[0]*front+body.damage[1]*rear;
+ v[i]+=-body.damage[2]*right+body.damage[3]*left;
+ v[i+1]-=.12*(body.damage[0]*front+body.damage[1]*rear+body.damage[2]*right+body.damage[3]*left);
+ }
+ const normals:number[]=[];if(body.damage.every(d=>d===0))normals.push(...item.normals);else VertexData.ComputeNormals(v,item.indices,normals);
+ item.mesh.setVerticesData("position",v,true);item.mesh.setVerticesData("normal",normals,true);item.mesh.refreshBoundingInfo();
+ }
+}
 let paused=false,ticks=0,physicsMs=0,last=performance.now(),generation=0,ready=false;
 const stats=document.querySelector("#stats")!;
-worker.onmessage=(e:MessageEvent<{generation:number;nodes:typeof body.nodes;beams:typeof body.beams;wheels:typeof body.wheels;ticks:number;ms:number;rpm:number;gear:number;speed:number;steer:number;reversing:boolean}>)=>{const s=e.data;if(s.generation!==generation)return;body.nodes=s.nodes;body.beams=s.beams;body.wheels=s.wheels;body.rpm=s.rpm;body.gear=s.gear;body.speed=s.speed;body.steer=s.steer;body.reversing=s.reversing;ticks=s.ticks;physicsMs=s.ms;last=performance.now();ready=true;};
+worker.onmessage=(e:MessageEvent<{generation:number;nodes:typeof body.nodes;beams:typeof body.beams;wheels:typeof body.wheels;ticks:number;ms:number;rpm:number;gear:number;speed:number;steer:number;reversing:boolean;damage:number[]}>)=>{const s=e.data;if(s.generation!==generation)return;body.nodes=s.nodes;body.beams=s.beams;body.wheels=s.wheels;body.rpm=s.rpm;body.gear=s.gear;body.speed=s.speed;body.steer=s.steer;body.reversing=s.reversing;body.damage=s.damage;ticks=s.ticks;physicsMs=s.ms;last=performance.now();ready=true;};
 let failure="";worker.onerror=()=>{failure="Worker error";};
 function send(type:string){worker.postMessage({type,generation,paused});}
 function reset(type:string){generation++;ready=false;send(type);}
@@ -264,12 +284,12 @@ engine.runRenderLoop(()=>{const frame=Math.min(.05,engine.getDeltaTime()/1000);d
 const x=right.subtract(left).normalize(),forward=pos(31).subtract(pos(7)).normalize();
 const y=Vector3.Cross(forward,x).normalize(),z=Vector3.Cross(x,y).normalize();
 if(y.lengthSquared()>.5){const q=Quaternion.RotationQuaternionFromAxis(x,y,z);m.rotationQuaternion=q.multiply(Quaternion.RotationAxis(Vector3.Up(),w.angle)).multiply(Quaternion.RotationAxis(Vector3.Right(),w.spin)).multiply(Quaternion.RotationAxis(Vector3.Forward(),-Math.PI/2));}});MeshBuilder.CreateLineSystem("beams",{lines:body.beams.map(b=>[pos(b.a),pos(b.broken?b.a:b.b)]),instance:lines},scene);const x=pos(20).subtract(pos(18)).normalize(),f=pos(31).subtract(pos(7)).normalize(),y=Vector3.Cross(f,x).normalize(),z=Vector3.Cross(x,y).normalize();if(y.lengthSquared()>.5){shell.position.copyFrom(pos(19));shell.rotationQuaternion=Quaternion.RotationQuaternionFromAxis(x,y,z);}
-camera.target.copyFrom(pos(19));previous=ticks;previousGeneration=generation;}if(walking&&transition<=0){const dt=Math.min(.05,engine.getDeltaTime()/1000),yaw=walker.rotation.y;
+updateDamage();camera.target.copyFrom(pos(19));previous=ticks;previousGeneration=generation;}if(walking&&transition<=0){const dt=Math.min(.05,engine.getDeltaTime()/1000),yaw=walker.rotation.y;
 const f=Number(keys.has("KeyW"))-Number(keys.has("KeyS")),s=Number(keys.has("KeyD"))-Number(keys.has("KeyA")),scale=2.8*dt/Math.max(1,Math.hypot(f,s));
 const nx=walkPos.x+(Math.sin(yaw)*f+Math.cos(yaw)*s)*scale,nz=walkPos.z+(Math.cos(yaw)*f-Math.sin(yaw)*s)*scale;
 const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.z),dx=nx-c.x,dz=nz-c.z;
 if(!cityCollision.blocked(nx,nz,.28)&&!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
 walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),terrainHeight(walkPos.x,walkPos.z)+(thirdPerson?2.2:1.65),walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();updateSignals();scene.render();
-stats.textContent="ROADVERSE · Phase 10.6.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+stats.textContent="ROADVERSE · Phase 14.0\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});

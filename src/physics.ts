@@ -4,12 +4,22 @@ export type Node={x:number;y:number;z:number;vx:number;vy:number;vz:number;mass:
 export type Beam={a:number;b:number;rest:number;original:number; stiffness:number; damping:number; strain:number;broken:boolean};
 export type Wheel={mount:number;x:number;y:number;z:number;vy:number;spin:number;load:number;compression:number;grounded:boolean;angle:number};
 export class SoftBody {
+ damage=[0,0,0,0];
+ private recordDamage(nx:number,nz:number){
+ const f=this.nodes[31],b=this.nodes[7],yaw=Math.atan2(f.x-b.x,f.z-b.z);
+ const speed=Math.max(0,-this.nodes.reduce((sum,n)=>sum+n.vx*nx+n.vz*nz,0)/this.nodes.length);
+ if(speed<2)return;
+ const x=nx*Math.cos(yaw)-nz*Math.sin(yaw),z=nx*Math.sin(yaw)+nz*Math.cos(yaw);
+ const index=Math.abs(z)>Math.abs(x)?(z<0?0:1):(x<0?2:3);
+ this.damage[index]=Math.min(.65,this.damage[index]+(speed-2)*.018);
+ }
+
  private city=new CollisionGrid();
  setWorld(items:Collider[]){this.city=new CollisionGrid(items);}
 
  reverseTarget=0; reversing=false; throttle=0; brake=0; steer=0; steerTarget=0; throttleTarget=0; rpm=800; gear=1; speed=0;
  nodes:Node[]=[]; beams:Beam[]=[]; wheels:Wheel[]=[];
- reset(){this.nodes=[];this.beams=[];this.wheels=[];this.reverseTarget=0;this.reversing=false;this.rpm=800;this.gear=1;this.speed=0;this.steer=0;this.steerTarget=0;this.throttleTarget=0;this.throttle=0;this.brake=0;
+ reset(){this.damage=[0,0,0,0];this.nodes=[];this.beams=[];this.wheels=[];this.reverseTarget=0;this.reversing=false;this.rpm=800;this.gear=1;this.speed=0;this.steer=0;this.steerTarget=0;this.throttleTarget=0;this.throttle=0;this.brake=0;
  for(let s=0;s<7;s++)for(let h=0;h<2;h++)for(let w=0;w<3;w++){
  const z=(s-3)*.8; const width=s===0||s===6?.78:.95;
  this.nodes.push({x:(w-1)*width,y:.72+h*(s>=2&&s<=4?1.1:.55),z,vx:0,vy:0,vz:0,mass:h===0?65:25});
@@ -58,6 +68,7 @@ export class SoftBody {
  if(overlap<depth){depth=overlap;const sign=d>=0?1:-1;nx=x*sign;nz=z*sign;}
  }
  if(depth<=0||!Number.isFinite(depth))continue;
+ this.recordDamage(nx,nz);
  for(const n of this.nodes){n.x+=nx*(depth+.001);n.z+=nz*(depth+.001);const vn=n.vx*nx+n.vz*nz;if(vn<0){n.vx-=vn*nx;n.vz-=vn*nz;}}
  for(const wheel of this.wheels){wheel.x=this.nodes[wheel.mount].x;wheel.z=this.nodes[wheel.mount].z;}
  }
@@ -77,6 +88,7 @@ export class SoftBody {
  if(overlap<=0)return;
  if(overlap<depth){depth=overlap;const sign=d>=0?1:-1;nx=x*sign;nz=z*sign;}
  }
+ this.recordDamage(nx,nz);
  for(const n of this.nodes){n.x+=nx*(depth+.001);n.z+=nz*(depth+.001);const vn=n.vx*nx+n.vz*nz;if(vn<0){n.vx-=vn*nx;n.vz-=vn*nz;}}
  for(const w of this.wheels){w.x=this.nodes[w.mount].x;w.z=this.nodes[w.mount].z;}
  }
