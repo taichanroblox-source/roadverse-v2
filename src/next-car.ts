@@ -20,5 +20,16 @@ export function createSedan(scene:Scene,shadows:ShadowGenerator){
  box("front grille",0,.47,2.41,1.12,.22,.045,black);
  for(let j=0;j<9;j++)box("grille slat",0,.38+j*.022,2.44,1.05,.008,.018,alloy);
  for(const side of [-1,1]){box("headlamp",side*.62,.64,2.26,.46,.09,.16,white);box("tail lamp",side*.62,.76,-2.24,.48,.085,.16,red);for(const z of [-1.48,1.48]){const pivot=new TransformNode("steering pivot",scene);pivot.parent=root;pivot.position.set(side*.91,.36,z);const spin=new TransformNode("wheel spin",scene);spin.parent=pivot;wheels.push({pivot,spin,front:z>0});const tire=attach(MeshBuilder.CreateCylinder("tire",{diameter:.72,height:.24,tessellation:96},scene),rubber);tire.rotation.z=Math.PI/2;tire.position.set(side*.91,.36,z);tire.setParent(spin);const rim=attach(MeshBuilder.CreateCylinder("rim",{diameter:.49,height:.025,tessellation:64},scene),alloy);rim.rotation.z=Math.PI/2;rim.position.set(side*1.04,.36,z);rim.setParent(spin);for(let j=0;j<10;j++){const a=j*Math.PI/5;const spoke=box("spoke",side*1.058,.36+Math.sin(a)*.12,z+Math.cos(a)*.12,.025,.045,.22,black);spoke.rotation.x=-a;spoke.setParent(spin);}}}
- return {root,wheels};
+ const leather=mat("interior leather",.12,.085,.055,0,.8);
+ const cabinParts:Mesh[]=[];
+ function inside(name:string,x:number,y:number,z:number,w:number,h:number,d:number,material:PBRMaterial){const m=box(name,x,y,z,w,h,d,material);cabinParts.push(m);return m;}
+ inside("interior floor",0,.53,-.1,1.45,.08,2.35,black);
+ inside("dashboard",0,.91,.88,1.45,.20,.40,black);
+ inside("center console",0,.70,.15,.22,.22,.85,black);
+ for(const x of [-.39,.39]){inside("seat cushion",x,.66,-.12,.47,.15,.53,leather);const back=inside("seat back",x,.91,-.40,.47,.52,.14,leather);back.rotation.x=-.12;inside("headrest",x,1.22,-.44,.24,.17,.13,leather);inside("rear seat",x,.66,-.87,.58,.15,.48,leather);}
+ const steeringWheel=attach(MeshBuilder.CreateTorus("steering wheel",{diameter:.34,thickness:.035,tessellation:64},scene),black);steeringWheel.rotation.x=Math.PI/2;steeringWheel.position.set(.39,.98,.58);cabinParts.push(steeringWheel);
+ inside("steering hub",.39,.98,.58,.13,.09,.045,black);
+ inside("instrument cluster",.39,1.02,.82,.33,.12,.04,black);
+ inside("center display",0,1.03,.82,.26,.15,.035,black);
+ return {root,wheels,cabin,steeringWheel};
 }

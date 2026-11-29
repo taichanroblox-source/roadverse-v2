@@ -1,5 +1,5 @@
 import {createSedan} from "./next-car";
-import {Engine,Scene,Vector3,ArcRotateCamera,HemisphericLight,DirectionalLight,ShadowGenerator,MeshBuilder,PBRMaterial,Color3,CubeTexture,DefaultRenderingPipeline,SSAO2RenderingPipeline,HavokPlugin,PhysicsAggregate,PhysicsShapeType,Quaternion} from "@babylonjs/core";
+import {Engine,Scene,Vector3,ArcRotateCamera,UniversalCamera,HemisphericLight,DirectionalLight,ShadowGenerator,MeshBuilder,PBRMaterial,Color3,CubeTexture,DefaultRenderingPipeline,SSAO2RenderingPipeline,HavokPlugin,PhysicsAggregate,PhysicsShapeType,Quaternion} from "@babylonjs/core";
 import HavokPhysics from "@babylonjs/havok";
 async function start(){
  const canvas=document.querySelector<HTMLCanvasElement>("#view")!;
@@ -23,7 +23,7 @@ async function start(){
  for(let i=-8;i<=8;i++){const stripe=MeshBuilder.CreateBox("lane marking",{width:.12,height:.012,depth:2.5},scene);stripe.position.set(0,.012,i*5);stripe.material=road;}
  const curbMat=new PBRMaterial("concrete",scene);curbMat.albedoColor=new Color3(.45,.45,.43);curbMat.roughness=.85;
  for(const side of [-1,1]){const curb=MeshBuilder.CreateBox("curb",{width:.35,height:.15,depth:90},scene);curb.position.set(side*5,.075,0);curb.material=curbMat;curb.receiveShadows=true;shadows.addShadowCaster(curb);new PhysicsAggregate(curb,PhysicsShapeType.BOX,{mass:0},scene);}
- const model=createSedan(scene,shadows);const car=model.root;let steering=0,previousSpeed=0,visualPitch=0,visualRoll=0;
+ const model=createSedan(scene,shadows);const car=model.root;const cockpit=new UniversalCamera('cockpit',new Vector3(.39,1.16,-.05),scene);cockpit.parent=car;cockpit.rotation.set(0,0,0);cockpit.minZ=.025;let insideView=false;document.querySelector('#camera')?.addEventListener('click',()=>{insideView=!insideView;model.cabin.isVisible=!insideView;scene.activeCamera=insideView?cockpit:camera;});let steering=0,previousSpeed=0,visualPitch=0,visualRoll=0;
  const chassis=MeshBuilder.CreateBox("vehicle collider",{width:1.8,height:.65,depth:4.5},scene);chassis.position.set(0,.65,0);chassis.isVisible=false;chassis.rotationQuaternion=Quaternion.Identity();
  const vehicle=new PhysicsAggregate(chassis,PhysicsShapeType.BOX,{mass:1000,friction:.35,restitution:.1},scene);
  const detachable=car.getChildMeshes().filter(m=>/bumper|headlamp|tail lamp|grille/.test(m.name));
