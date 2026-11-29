@@ -60,9 +60,12 @@ async function start(){
  const brake=keys.has("Space");
  const target=brake?0:throttle>0?12:throttle<0?-5:0;
  const blend=1-Math.exp(-dt*(brake?5:throttle?0.8:.25));
- const desired=Vector3.Lerp(new Vector3(v.x,0,v.z),forward.scale(target),blend);
+ const flatForward=new Vector3(forward.x,0,forward.z).normalize();
+ const along=Vector3.Dot(v,flatForward);
+ const lateral=new Vector3(v.x,0,v.z).subtract(flatForward.scale(along));
+ const desired=flatForward.scale(along+(target-along)*blend).add(lateral.scale(Math.exp(-dt*12)));
  vehicle.body.setLinearVelocity(new Vector3(desired.x,v.y,desired.z));
- vehicle.body.setAngularVelocity(new Vector3(0,steering*Math.min(1,Math.abs(speed)/2)*Math.sign(speed),0));
+ vehicle.body.setAngularVelocity(new Vector3(0,steering*Math.min(.75,Math.abs(speed)*.15)*Math.sign(speed),0));
  car.position.copyFrom(chassis.position);car.position.y-=.325;visualPitch+=(Math.max(-.035,Math.min(.035,-(speed-previousSpeed)*.035))-visualPitch)*Math.min(1,dt*5);previousSpeed=speed;visualRoll+=(steering*Math.min(.035,Math.abs(speed)*.003)-visualRoll)*Math.min(1,dt*5);car.rotationQuaternion=chassis.rotationQuaternion!.multiply(Quaternion.RotationYawPitchRoll(0,visualPitch,visualRoll));for(const [i,w] of model.wheels.entries()){w.pivot.rotation.y=w.front?steering*.38:0;w.spin.rotation.x+=speed*dt/.36;const pose=.36+Math.sin(w.spin.rotation.x*2+i)*Math.min(.012,Math.abs(speed)*.001);wheelTravel[i]+=(pose-.36-wheelTravel[i])*Math.min(1,dt*9);w.pivot.position.y=.36+wheelTravel[i];}const meter=document.querySelector("#speed");if(meter)meter.textContent=Math.round(Math.abs(speed)*3.6)+" km/h";
  if(!insideView)camera.target=Vector3.Lerp(camera.target,car.position.add(new Vector3(0,.8,0)),Math.min(1,dt*6));
  });
