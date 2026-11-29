@@ -1,5 +1,5 @@
 import {createSedan} from "./next-car";
-import {Engine,Scene,Vector3,ArcRotateCamera,UniversalCamera,HemisphericLight,DirectionalLight,ShadowGenerator,MeshBuilder,PBRMaterial,Color3,CubeTexture,DefaultRenderingPipeline,SSAO2RenderingPipeline,HavokPlugin,PhysicsAggregate,PhysicsShapeType,Quaternion} from "@babylonjs/core";
+import {Engine,Scene,Vector3,ArcRotateCamera,UniversalCamera,HemisphericLight,DirectionalLight,ShadowGenerator,DynamicTexture,MeshBuilder,PBRMaterial,Color3,CubeTexture,DefaultRenderingPipeline,SSAO2RenderingPipeline,HavokPlugin,PhysicsAggregate,PhysicsShapeType,Quaternion} from "@babylonjs/core";
 import HavokPhysics from "@babylonjs/havok";
 async function start(){
  const canvas=document.querySelector<HTMLCanvasElement>("#view")!;
@@ -8,7 +8,7 @@ async function start(){
  const camera=new ArcRotateCamera("camera",-Math.PI/2,1.1,12,new Vector3(0,1,0),scene);camera.attachControl(canvas,true);
  const sky=new HemisphericLight("sky",Vector3.Up(),scene);sky.intensity=.65;
  const sun=new DirectionalLight("sun",new Vector3(-.6,-1,.4),scene);sun.position.set(20,30,-20);sun.intensity=2;
- const shadows=new ShadowGenerator(2048,sun);shadows.useBlurExponentialShadowMap=true;
+ const shadows=new ShadowGenerator(4096,sun);shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=24;shadows.bias=.0005;
  scene.environmentTexture=CubeTexture.CreateFromPrefilteredData("https://assets.babylonjs.com/environments/environmentSpecular.env",scene);
  const pipeline=new DefaultRenderingPipeline("render",true,scene,[camera]);pipeline.fxaaEnabled=true;pipeline.samples=4;pipeline.bloomEnabled=true;pipeline.bloomWeight=.15;
  scene.createDefaultSkybox(scene.environmentTexture,true,1000,.25);
@@ -18,6 +18,7 @@ async function start(){
  const havok=await HavokPhysics();scene.enablePhysics(new Vector3(0,-9.81,0),new HavokPlugin(true,havok));
  const ground=MeshBuilder.CreateGround("test ground",{width:100,height:100},scene);ground.receiveShadows=true;
  const asphalt=new PBRMaterial("asphalt",scene);asphalt.albedoColor=new Color3(.13,.14,.15);asphalt.roughness=.94;ground.material=asphalt;
+ const roadTexture=new DynamicTexture("asphalt grain",{width:512,height:512},scene,false);const ctx=roadTexture.getContext();ctx.fillStyle="#555555";ctx.fillRect(0,0,512,512);let seed=42;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};for(let i=0;i<42000;i++){const g=65+Math.floor(rand()*45);ctx.fillStyle="rgb("+g+","+g+","+g+")";ctx.fillRect(rand()*512,rand()*512,1+rand()*2,1+rand()*2);}roadTexture.update();roadTexture.uScale=30;roadTexture.vScale=30;asphalt.albedoTexture=roadTexture;asphalt.albedoColor=new Color3(.65,.65,.65);
  new PhysicsAggregate(ground,PhysicsShapeType.BOX,{mass:0},scene);
  const road=new PBRMaterial("road markings",scene);road.albedoColor=new Color3(.85,.85,.8);road.roughness=.9;
  for(let i=-8;i<=8;i++){const stripe=MeshBuilder.CreateBox("lane marking",{width:.12,height:.012,depth:2.5},scene);stripe.position.set(0,.012,i*5);stripe.material=road;}
