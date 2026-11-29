@@ -1,6 +1,6 @@
 import {Scene,ShadowGenerator,TransformNode,Mesh,MeshBuilder,VertexData,Vector3,PBRMaterial,Color3} from "@babylonjs/core";
 export function createSedan(scene:Scene,shadows:ShadowGenerator){
- const root=new TransformNode("Next sedan",scene);
+ const root=new TransformNode("Next sedan",scene); const wheels:{pivot:TransformNode;spin:TransformNode;front:boolean}[]=[];
  function mat(name:string,r:number,g:number,b:number,metal:number,rough:number){const m=new PBRMaterial(name,scene);m.albedoColor=new Color3(r,g,b);m.metallic=metal;m.roughness=rough;return m;}
  const paint=mat("deep blue clearcoat",.045,.12,.24,.65,.23);paint.clearCoat.isEnabled=true;paint.clearCoat.intensity=1;
  const glass=mat("dark glazing",.025,.045,.065,.35,.12),rubber=mat("rubber",.018,.018,.018,0,.9),alloy=mat("alloy",.65,.68,.72,.8,.25),black=mat("trim",.025,.025,.025,.1,.6),white=mat("headlamp",.8,.9,1,.2,.18),red=mat("tail lamp",.55,.015,.02,.2,.22);
@@ -19,6 +19,6 @@ export function createSedan(scene:Scene,shadows:ShadowGenerator){
  const roof=attach(MeshBuilder.CreateSphere("roof",{diameter:1,segments:64},scene),paint);roof.scaling.set(1.42,.14,1.65);roof.position.set(0,1.33,-.22);
  box("front grille",0,.47,2.41,1.12,.22,.045,black);
  for(let j=0;j<9;j++)box("grille slat",0,.38+j*.022,2.44,1.05,.008,.018,alloy);
- for(const side of [-1,1]){box("headlamp",side*.62,.64,2.26,.46,.09,.16,white);box("tail lamp",side*.62,.76,-2.24,.48,.085,.16,red);for(const z of [-1.48,1.48]){const tire=attach(MeshBuilder.CreateCylinder("tire",{diameter:.72,height:.24,tessellation:96},scene),rubber);tire.rotation.z=Math.PI/2;tire.position.set(side*.91,.36,z);const rim=attach(MeshBuilder.CreateCylinder("rim",{diameter:.49,height:.025,tessellation:64},scene),alloy);rim.rotation.z=Math.PI/2;rim.position.set(side*1.04,.36,z);for(let j=0;j<10;j++){const a=j*Math.PI/5;const spoke=box("spoke",side*1.058,.36+Math.sin(a)*.12,z+Math.cos(a)*.12,.025,.045,.22,black);spoke.rotation.x=-a;}}}
- return root;
+ for(const side of [-1,1]){box("headlamp",side*.62,.64,2.26,.46,.09,.16,white);box("tail lamp",side*.62,.76,-2.24,.48,.085,.16,red);for(const z of [-1.48,1.48]){const pivot=new TransformNode("steering pivot",scene);pivot.parent=root;pivot.position.set(side*.91,.36,z);const spin=new TransformNode("wheel spin",scene);spin.parent=pivot;wheels.push({pivot,spin,front:z>0});const tire=attach(MeshBuilder.CreateCylinder("tire",{diameter:.72,height:.24,tessellation:96},scene),rubber);tire.rotation.z=Math.PI/2;tire.position.set(side*.91,.36,z);tire.setParent(spin);const rim=attach(MeshBuilder.CreateCylinder("rim",{diameter:.49,height:.025,tessellation:64},scene),alloy);rim.rotation.z=Math.PI/2;rim.position.set(side*1.04,.36,z);rim.setParent(spin);for(let j=0;j<10;j++){const a=j*Math.PI/5;const spoke=box("spoke",side*1.058,.36+Math.sin(a)*.12,z+Math.cos(a)*.12,.025,.045,.22,black);spoke.rotation.x=-a;spoke.setParent(spin);}}}
+ return {root,wheels};
 }

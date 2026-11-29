@@ -23,7 +23,7 @@ async function start(){
  for(let i=-8;i<=8;i++){const stripe=MeshBuilder.CreateBox("lane marking",{width:.12,height:.012,depth:2.5},scene);stripe.position.set(0,.012,i*5);stripe.material=road;}
  const curbMat=new PBRMaterial("concrete",scene);curbMat.albedoColor=new Color3(.45,.45,.43);curbMat.roughness=.85;
  for(const side of [-1,1]){const curb=MeshBuilder.CreateBox("curb",{width:.35,height:.15,depth:90},scene);curb.position.set(side*5,.075,0);curb.material=curbMat;curb.receiveShadows=true;shadows.addShadowCaster(curb);new PhysicsAggregate(curb,PhysicsShapeType.BOX,{mass:0},scene);}
- const car=createSedan(scene,shadows);
+ const model=createSedan(scene,shadows);const car=model.root;let steering=0,previousSpeed=0,visualPitch=0,visualRoll=0;
  const chassis=MeshBuilder.CreateBox("vehicle collider",{width:1.8,height:.65,depth:4.5},scene);chassis.position.set(0,.65,0);chassis.isVisible=false;chassis.rotationQuaternion=Quaternion.Identity();
  const vehicle=new PhysicsAggregate(chassis,PhysicsShapeType.BOX,{mass:1000,friction:.35,restitution:.1},scene);
  const keys=new Set<string>();window.addEventListener("keydown",e=>{keys.add(e.code);if(["KeyW","KeyA","KeyS","KeyD","Space"].includes(e.code))e.preventDefault();});window.addEventListener("keyup",e=>keys.delete(e.code));window.addEventListener("blur",()=>keys.clear());
@@ -32,12 +32,12 @@ async function start(){
  const forward=Vector3.TransformNormal(Vector3.Forward(),chassis.computeWorldMatrix(true)).normalize();
  const v=vehicle.body.getLinearVelocity();const speed=Vector3.Dot(v,forward);
  const throttle=Number(keys.has("KeyW"))-Number(keys.has("KeyS"));
- const steer=Number(keys.has("KeyD"))-Number(keys.has("KeyA"));
+ const steer=Number(keys.has("KeyD"))-Number(keys.has("KeyA"));steering+=(steer-steering)*Math.min(1,dt*6);
  const target=Math.max(-5,Math.min(12,speed+throttle*5*dt));
  const desired=forward.scale(keys.has("Space")?speed*.8:target*(throttle?1:Math.pow(.85,dt)));
  vehicle.body.setLinearVelocity(new Vector3(desired.x,v.y,desired.z));
- vehicle.body.setAngularVelocity(new Vector3(0,steer*Math.min(1,Math.abs(speed)/2)*Math.sign(speed),0));
- car.position.copyFrom(chassis.position);car.position.y-=.325;car.rotationQuaternion=chassis.rotationQuaternion!.clone();
+ vehicle.body.setAngularVelocity(new Vector3(0,steering*Math.min(1,Math.abs(speed)/2)*Math.sign(speed),0));
+ car.position.copyFrom(chassis.position);car.position.y-=.325;visualPitch+=(Math.max(-.035,Math.min(.035,-(speed-previousSpeed)*.035))-visualPitch)*Math.min(1,dt*5);previousSpeed=speed;visualRoll+=(steering*Math.min(.035,Math.abs(speed)*.003)-visualRoll)*Math.min(1,dt*5);car.rotationQuaternion=chassis.rotationQuaternion!.multiply(Quaternion.RotationYawPitchRoll(0,visualPitch,visualRoll));for(const w of model.wheels){w.pivot.rotation.y=w.front?steering*.38:0;w.spin.rotation.x+=speed*dt/.36;}const meter=document.querySelector("#speed");if(meter)meter.textContent=Math.round(Math.abs(speed)*3.6)+" km/h";
  camera.target=Vector3.Lerp(camera.target,car.position.add(new Vector3(0,.8,0)),Math.min(1,dt*6));
  });
 
