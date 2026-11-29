@@ -70,7 +70,7 @@ function loft(name:string,sections:number[][],mat:PBRMaterial,arch=false){
  for(let i=0;i<=steps;i++){const k=Math.min(sections.length-2,Math.floor(i/8)),t=i/8-k;const q=sections[k].map((v,j)=>{const a=sections[Math.max(0,k-1)][j],b=v,c=sections[k+1][j],d=sections[Math.min(sections.length-1,k+2)][j];return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);});const [z,w,low,high]=q;
  for(let j=0;j<count;j++){const angle=j/count*Math.PI*2,x=Math.sign(Math.cos(angle))*Math.pow(Math.abs(Math.cos(angle)),.48)*w;let y=(low+high)/2+Math.sign(Math.sin(angle))*Math.pow(Math.abs(Math.sin(angle)),.48)*(high-low)/2;if(arch&&Math.abs(x)>.67&&Math.sin(angle)<0){const d=Math.min(Math.abs(z-1.6),Math.abs(z+1.6));if(d<.39)y=Math.max(y,-.32+Math.sqrt(.39*.39-d*d));}vertices.push(x,y,z);}
  }
- for(let i=0;i<steps;i++)for(let j=0;j<count;j++){const a=i*count+j,b=i*count+(j+1)%count,c=a+count,d=b+count;const z=(vertices[a*3+2]+vertices[c*3+2])/2;const angle=(j+.5)/count*Math.PI*2;if(arch&&z> -1.45&&z<1.25&&Math.sin(angle)>.08)continue;if(arch&&z>-.03&&z<.92&&Math.cos(angle)>.85)continue;if(name==="curved glazing"&&Math.sin(angle)<0)continue;indices.push(a,b,c,b,d,c);}
+ for(let i=0;i<steps;i++)for(let j=0;j<count;j++){const a=i*count+j,b=i*count+(j+1)%count,c=a+count,d=b+count;const z=(vertices[a*3+2]+vertices[c*3+2])/2;const angle=(j+.5)/count*Math.PI*2;if(arch&&z> -1.45&&z<1.25&&Math.sin(angle)>.08&&Math.abs(Math.cos(angle))<.58)continue;if(arch&&z>-.03&&z<.92&&Math.cos(angle)>.58)continue;if(name==="curved glazing"&&Math.sin(angle)<0)continue;indices.push(a,b,c,b,d,c);}
  for(let j=1;j<count-1;j++){indices.push(0,j+1,j,steps*count,steps*count+j,steps*count+j+1);}
  VertexData.ComputeNormals(vertices,indices,normals);const data=new VertexData();data.positions=vertices;data.indices=indices;data.normals=normals;const mesh=new Mesh(name,scene);data.applyToMesh(mesh);mesh.parent=shell;mesh.material=mat;mat.backFaceCulling=false;shadows.addShadowCaster(mesh);mesh.receiveShadows=true;return mesh;
 }
@@ -162,15 +162,23 @@ const gauge=MeshBuilder.CreatePlane("instruments",{width:.36,height:.18},scene);
 inside("navigation screen",0,.59,.76,.25,.15,.025,black);
 inside("rearview mirror",0,.91,.67,.24,.065,.04,chrome);
 const door=new TransformNode("driver door overlay",scene);door.parent=shell;door.position.set(.96,.04,.92);
-// Painted upper door skins bridge the cabin cutout to the window beltline.
-for(const side of [-1,1]){
- for(const [rear,front] of [[-1.45,-.03],[-.03,.92],[.92,1.25]]){
- if(side===1&&rear===-.03)continue;
- const skin=trim("painted door upper skin",side*.955,.285,(rear+front)/2,.10,.40,front-rear-.008,paint);
- skin.receiveShadows=true;shadows.addShadowCaster(skin);
+// The door skin uses the same cross-section as the surrounding body.
+const panel=new Mesh("curved driver door",scene);panel.parent=door;panel.material=paint;panel.receiveShadows=true;shadows.addShadowCaster(panel);
+{
+ const source=exteriorBody.getVerticesData("position")!;
+ const normal=exteriorBody.getVerticesData("normal")!;
+ const positions:number[]=[],normals:number[]=[],indices:number[]=[];
+ const count=64,rows=source.length/3/count;
+ for(let i=0;i<rows-1;i++)for(let j=0;j<count;j++){
+ const a=i*count+j,b=i*count+(j+1)%count,c=a+count,d=b+count;
+ const z=(source[a*3+2]+source[c*3+2])/2;
+ if(z<=-.03||z>=.92||Math.cos((j+.5)/count*Math.PI*2)<=.58)continue;
+ const base=positions.length/3;
+ for(const v of [a,b,c,d]){positions.push(source[v*3]-.96,source[v*3+1]-.04,source[v*3+2]-.92);normals.push(normal[v*3],normal[v*3+1],normal[v*3+2]);}
+ indices.push(base,base+1,base+2,base+1,base+3,base+2);
  }
+ const data=new VertexData();data.positions=positions;data.indices=indices;data.normals=normals;data.applyToMesh(panel);
 }
-const panel=trim("driver door panel",0,0,0,.12,.86,.95,paint);panel.parent=door;panel.position.set(.005,.01,-.475);
 const doorTrim=trim("driver inner trim",0,0,0,.045,.72,.88,leather);doorTrim.parent=door;doorTrim.position.set(-.095,.01,-.48);
 const handle=trim("driver door handle",0,0,0,.04,.035,.18,chrome);handle.parent=door;handle.position.set(.045,.30,-.70);
 const modelState="Original curved sedan";
@@ -228,5 +236,5 @@ const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.
 if(!cityCollision.blocked(nx,nz,.28)&&!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
 walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;scene.render();
-stats.textContent="ROADVERSE · Phase 10.2.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+stats.textContent="ROADVERSE · Phase 10.2.2\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
