@@ -1,7 +1,11 @@
+import {CollisionGrid,type Collider} from "./collision.ts";
 export type Node={x:number;y:number;z:number;vx:number;vy:number;vz:number;mass:number};
 export type Beam={a:number;b:number;rest:number;original:number; stiffness:number; damping:number; strain:number;broken:boolean};
 export type Wheel={mount:number;x:number;y:number;z:number;vy:number;spin:number;load:number;compression:number;grounded:boolean;angle:number};
 export class SoftBody {
+ private city=new CollisionGrid();
+ setWorld(items:Collider[]){this.city=new CollisionGrid(items);}
+
  reverseTarget=0; reversing=false; throttle=0; brake=0; steer=0; steerTarget=0; throttleTarget=0; rpm=800; gear=1; speed=0;
  nodes:Node[]=[]; beams:Beam[]=[]; wheels:Wheel[]=[];
  reset(){this.nodes=[];this.beams=[];this.wheels=[];this.reverseTarget=0;this.reversing=false;this.rpm=800;this.gear=1;this.speed=0;this.steer=0;this.steerTarget=0;this.throttleTarget=0;this.throttle=0;this.brake=0;
@@ -35,6 +39,27 @@ export class SoftBody {
  for(let a=0;a<this.nodes.length;a++)for(let b=a+1;b<this.nodes.length;b++){const p=this.nodes[a],q=this.nodes[b];const x=q.x-p.x,y=q.y-p.y,z=q.z-p.z,l=Math.hypot(x,y,z);if(l>=.16||l<1e-8)continue;const f=(.16-l)/l,wp=q.mass/(p.mass+q.mass),wq=1-wp;p.x-=x*f*wp;p.y-=y*f*wp;p.z-=z*f*wp;q.x+=x*f*wq;q.y+=y*f*wq;q.z+=z*f*wq;}
 
  this.shellContact();
+ this.cityContact();
+ }
+ private cityContact(){
+ const c=this.nodes[19],f=this.nodes[31],b=this.nodes[7];
+ const yaw=Math.atan2(f.x-b.x,f.z-b.z),s=Math.sin(yaw),co=Math.cos(yaw);
+ for(const box of this.city.nearby(c.x,c.z,3.2)){
+ if(c.y-.5>box.height||c.y+1.2<0)continue;
+ const axes=[[1,0],[0,1],[co,-s],[s,co]];
+ let depth=Infinity,nx=0,nz=0;
+ for(const [x,z] of axes){
+ const car=1.06*Math.abs(x*co-z*s)+2.48*Math.abs(x*s+z*co);
+ const obstacle=box.hx*Math.abs(x)+box.hz*Math.abs(z);
+ const d=(c.x-box.x)*x+(c.z-box.z)*z;
+ const overlap=car+obstacle-Math.abs(d);
+ if(overlap<=0){depth=0;break;}
+ if(overlap<depth){depth=overlap;const sign=d>=0?1:-1;nx=x*sign;nz=z*sign;}
+ }
+ if(depth<=0||!Number.isFinite(depth))continue;
+ for(const n of this.nodes){n.x+=nx*(depth+.001);n.z+=nz*(depth+.001);const vn=n.vx*nx+n.vz*nz;if(vn<0){n.vx-=vn*nx;n.vz-=vn*nz;}}
+ for(const wheel of this.wheels){wheel.x=this.nodes[wheel.mount].x;wheel.z=this.nodes[wheel.mount].z;}
+ }
  }
  private shellContact(){
  const c=this.nodes[19],f=this.nodes[31],b=this.nodes[7];

@@ -6,3 +6,5 @@ test('steering and acceleration inputs ramp rather than jump',()=>{const b=new S
 test('lateral motion is damped by grounded tires',()=>{const b=new SoftBody();for(let i=0;i<600;i++)b.step(1/120);for(const n of b.nodes)n.vx=2;for(let i=0;i<120;i++)b.step(1/120);assert.ok(Math.abs(b.nodes.reduce((s,n)=>s+n.vx,0)/b.nodes.length)<1.5);});
 
 test('moving vehicle changes heading under steering input',()=>{for(const direction of [-1,1]){const b=new SoftBody();for(const n of b.nodes)n.x-=15;for(let i=0;i<240;i++)b.step(1/120);b.throttleTarget=1;for(let i=0;i<240;i++)b.step(1/120);const heading=()=>Math.atan2(b.nodes[31].x-b.nodes[7].x,b.nodes[31].z-b.nodes[7].z);const before=heading();b.steerTarget=direction;for(let i=0;i<240;i++)b.step(1/120);const change=Math.atan2(Math.sin(heading()-before),Math.cos(heading()-before));assert.ok(change*direction>.15,'heading change '+change);}});
+
+test('city collision stops overlapping vehicle',()=>{const b=new SoftBody();b.setWorld([{x:0,z:2.8,hx:4,hz:.5,height:6}]);for(let i=0;i<120;i++)b.step(1/120);assert.ok(b.nodes[19].z<-.1);assert.ok(b.nodes.every(n=>Number.isFinite(n.z)));});

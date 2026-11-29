@@ -1,3 +1,4 @@
+import {CollisionGrid,type Collider} from "./collision";
 import {Engine,Scene,ArcRotateCamera,Vector3,HemisphericLight,MeshBuilder,StandardMaterial,Color3,Color4,Quaternion,TransformNode,PBRMaterial,Mesh,VertexData,CubeTexture,UniversalCamera,DirectionalLight,ShadowGenerator,DefaultRenderingPipeline,DynamicTexture} from "@babylonjs/core";
 import {SoftBody} from "./physics";import "./style.css";
 const canvas=document.querySelector<HTMLCanvasElement>("#view")!;
@@ -28,23 +29,24 @@ for(const z of roads)for(let x=-490;x<490;x+=10){if(roads.some(v=>Math.abs(x-v)<
 for(const [mat,meshes] of batches){const merged=Mesh.MergeMeshes(meshes,true,true);if(merged){merged.material=mat;merged.receiveShadows=true;merged.freezeWorldMatrix();}}
 
 // Procedural city blocks, batched by material.
+const cityColliders:Collider[]=[];
 const cityBatches=new Map<StandardMaterial,Mesh[]>();
 function cityMat(name:string,r:number,g:number,b:number){const m=new StandardMaterial(name,scene);m.diffuseColor=new Color3(r,g,b);m.specularColor=new Color3(.04,.04,.04);return m;}
 const walls=[cityMat("ivory",.76,.73,.65),cityMat("concrete",.55,.57,.59),cityMat("brick",.52,.36,.29),cityMat("cream",.83,.79,.68)];
 const roofMat=cityMat("roof tiles",.22,.25,.28),windowMat=cityMat("blue windows",.19,.31,.40),frameMat=cityMat("window frames",.76,.77,.76),doorMat=cityMat("entrance",.24,.19,.15),leafMat=cityMat("leaves",.20,.40,.16),trunkMat=cityMat("bark",.29,.20,.13),poleMat=cityMat("street metal",.35,.37,.39);
 function batch(mesh:Mesh,mat:StandardMaterial){mesh.material=mat;const list=cityBatches.get(mat)||[];list.push(mesh);cityBatches.set(mat,list);return mesh;}
 function block(name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:StandardMaterial){const b=MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);b.position.set(x,y,z);return batch(b,mat);}
-function building(x:number,z:number,w:number,d:number,floors:number,kind:number){const h=floors*3,mat=walls[kind%walls.length];block("building",x,h/2,z,w,h,d,mat);block("foundation",x,.15,z,w+.3,.3,d+.3,walls[1]);
+function building(x:number,z:number,w:number,d:number,floors:number,kind:number){const h=floors*3,mat=walls[kind%walls.length];cityColliders.push({x,z,hx:w/2+.15,hz:d/2+.15,height:h});block("building",x,h/2,z,w,h,d,mat);block("foundation",x,.15,z,w+.3,.3,d+.3,walls[1]);
 if(floors<=2){const roof=MeshBuilder.CreateCylinder("hip roof",{diameterTop:0,diameterBottom:1,height:1.7,tessellation:4},scene);roof.rotation.y=Math.PI/4;roof.scaling.set(w*1.5,1,d*1.5);roof.position.set(x,h+.85,z);batch(roof,roofMat);}else{block("flat roof",x,h+.15,z,w+.35,.3,d+.35,roofMat);block("roof equipment",x,h+.8,z,2,1.2,2,mat);}
 for(let f=0;f<floors;f++){const y=1.65+f*3;for(let i=0;i<Math.floor(w/2.4);i++){const wx=x-w/2+1.2+i*2.4;for(const side of [-1,1]){block("window frame",wx,y,z+side*(d/2+.035),1.45,1.45,.08,frameMat);block("window",wx,y,z+side*(d/2+.085),1.27,1.25,.035,windowMat);}}for(let i=0;i<Math.floor(d/3);i++)for(const side of [-1,1])block("side window",x+side*(w/2+.045),y,z-d/2+1.5+i*3,.08,1.3,1.4,windowMat);}
 block("entrance",x,.99,z-d/2-.08,1.2,1.98,.12,doorMat);}
-function tree(x:number,z:number){block("tree trunk",x,1.2,z,.25,2.4,.25,trunkMat);const crown=MeshBuilder.CreateSphere("tree crown",{diameter:3.3,segments:6},scene);crown.position.set(x,3,z);crown.scaling.y=1.25;batch(crown,leafMat);}
+function tree(x:number,z:number){cityColliders.push({x,z,hx:.125,hz:.125,height:2.4});block("tree trunk",x,1.2,z,.25,2.4,.25,trunkMat);const crown=MeshBuilder.CreateSphere("tree crown",{diameter:3.3,segments:6},scene);crown.position.set(x,3,z);crown.scaling.y=1.25;batch(crown,leafMat);}
 for(let bx=0;bx<4;bx++)for(let bz=0;bz<4;bz++){const x=roads[bx],z=roads[bz];const commercial=(bx+bz)%3===0;
 for(let i=0;i<4;i++)for(let j=0;j<3;j++){const px=x+24+i*37,pz=z+28+j*49;building(px,pz,commercial?19:12,commercial?22:13,commercial?3+(i+j)%5:1+(i+j)%2,(i+j+bx+bz)%4);}
 for(let k=0;k<5;k++){tree(x+10,z+20+k*29);tree(x+20+k*29,z+10);}
 const lotX=x+80,lotZ=z+145;block("parking lot",lotX,.012,lotZ,45,.024,15,roadMat);for(let k=0;k<14;k++)block("parking stripe",lotX-20+k*3,.03,lotZ,.10,.015,5,white);
 }
-for(const x of roads)for(let z=-440;z<=440;z+=40){if(roads.some(v=>Math.abs(z-v)<15))continue;block("streetlight pole",x+7,3,z,.13,6,.13,poleMat);block("streetlight arm",x+5.8,6,z,2.5,.13,.13,poleMat);block("streetlight head",x+4.7,5.92,z,.55,.14,.32,frameMat);}
+for(const x of roads)for(let z=-440;z<=440;z+=40){if(roads.some(v=>Math.abs(z-v)<15))continue;cityColliders.push({x:x+7,z,hx:.065,hz:.065,height:6});block("streetlight pole",x+7,3,z,.13,6,.13,poleMat);block("streetlight arm",x+5.8,6,z,2.5,.13,.13,poleMat);block("streetlight head",x+4.7,5.92,z,.55,.14,.32,frameMat);}
 for(const [mat,meshes] of cityBatches){const merged=Mesh.MergeMeshes(meshes,true,true);if(merged){merged.material=mat;merged.receiveShadows=true;merged.freezeWorldMatrix();}}
 
 const grid:Vector3[][]=[];for(let i=-25;i<=25;i++){grid.push([new Vector3(i,.01,-25),new Vector3(i,.01,25)],[new Vector3(-25,.01,i),new Vector3(25,.01,i)]);}MeshBuilder.CreateLineSystem("grid",{lines:grid},scene).isVisible=false;
@@ -167,6 +169,7 @@ let showSkeleton=false;const toggle=document.createElement("button");toggle.text
 function visibility(){spheres.forEach(s=>s.isVisible=showSkeleton);lines.isVisible=showSkeleton;shell.setEnabled(!showSkeleton);}
 toggle.onclick=()=>{showSkeleton=!showSkeleton;toggle.textContent=showSkeleton?"Show body":"Show skeleton";visibility();};visibility();
 const worker=new Worker(new URL("./physics.worker.ts",import.meta.url),{type:"module"});
+const cityCollision=new CollisionGrid(cityColliders);worker.postMessage({type:"world",colliders:cityColliders});
 let paused=false,ticks=0,physicsMs=0,last=performance.now(),generation=0,ready=false;
 const stats=document.querySelector("#stats")!;
 worker.onmessage=(e:MessageEvent<{generation:number;nodes:typeof body.nodes;beams:typeof body.beams;wheels:typeof body.wheels;ticks:number;ms:number;rpm:number;gear:number;speed:number;steer:number;reversing:boolean}>)=>{const s=e.data;if(s.generation!==generation)return;body.nodes=s.nodes;body.beams=s.beams;body.wheels=s.wheels;body.rpm=s.rpm;body.gear=s.gear;body.speed=s.speed;body.steer=s.steer;body.reversing=s.reversing;ticks=s.ticks;physicsMs=s.ms;last=performance.now();ready=true;};
@@ -213,8 +216,8 @@ camera.target.copyFrom(pos(19));previous=ticks;previousGeneration=generation;}if
 const f=Number(keys.has("KeyW"))-Number(keys.has("KeyS")),s=Number(keys.has("KeyD"))-Number(keys.has("KeyA")),scale=2.8*dt/Math.max(1,Math.hypot(f,s));
 const nx=walkPos.x+(Math.sin(yaw)*f+Math.cos(yaw)*s)*scale,nz=walkPos.z+(Math.cos(yaw)*f-Math.sin(yaw)*s)*scale;
 const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.z),dx=nx-c.x,dz=nz-c.z;
-if(!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
+if(!cityCollision.blocked(nx,nz,.28)&&!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
 walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;scene.render();
-stats.textContent="ROADVERSE · Phase 10.1.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+stats.textContent="ROADVERSE · Phase 10.2\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
