@@ -1,3 +1,4 @@
+import {terrainHeight,roadCurve} from "./terrain";
 import {CollisionGrid,type Collider} from "./collision";
 import {Engine,Scene,ArcRotateCamera,Vector3,HemisphericLight,MeshBuilder,StandardMaterial,Color3,Color4,Quaternion,TransformNode,PBRMaterial,Mesh,VertexData,CubeTexture,UniversalCamera,DirectionalLight,ShadowGenerator,DefaultRenderingPipeline,DynamicTexture} from "@babylonjs/core";
 import {SoftBody} from "./physics";import "./style.css";
@@ -20,21 +21,26 @@ function updateSun(){const e=solarElevation*Math.PI/180;const toward=new Vector3
 
 const pipeline=new DefaultRenderingPipeline("cinematic",true,scene,[camera]);pipeline.fxaaEnabled=true;pipeline.imageProcessingEnabled=true;pipeline.imageProcessing.contrast=1.02;pipeline.imageProcessing.exposure=1.05;pipeline.imageProcessing.toneMappingEnabled=true;
 // Flat world: the existing physics ground is y=0.
-const ground=MeshBuilder.CreateGround("terrain",{width:2400,height:2400},scene);
+const ground=MeshBuilder.CreateGround("terrain",{width:2400,height:2400,subdivisions:240},scene);
 const grass=new StandardMaterial("grass",scene);grass.diffuseColor=new Color3(.23,.34,.17);grass.specularColor=Color3.Black();ground.material=grass;ground.receiveShadows=true;ground.position.y=-.025;
+function conform(mesh:Mesh,offset=0){const v=mesh.getVerticesData("position")!,uv=mesh.getVerticesData("uv"),idx=mesh.getIndices()!;for(let i=0;i<v.length;i+=3){v[i+1]=terrainHeight(v[i]+mesh.position.x,v[i+2]+mesh.position.z)+offset;if(uv&&mesh.material===roadMat){uv[i/3*2]=(v[i]+mesh.position.x)/5;uv[i/3*2+1]=(v[i+2]+mesh.position.z)/5;}}mesh.setVerticesData("position",v);if(uv)mesh.setVerticesData("uv",uv);const normals:number[]=[];VertexData.ComputeNormals(v,idx,normals);mesh.setVerticesData("normal",normals);mesh.refreshBoundingInfo();}
+
 const asphalt=new DynamicTexture("asphalt",{width:512,height:512},scene,false);const ctx=asphalt.getContext();ctx.fillStyle="#50535a";ctx.fillRect(0,0,512,512);let seed=42;for(let i=0;i<32000;i++){seed=(seed*1664525+1013904223)>>>0;const x=seed>>>23;seed=(seed*1664525+1013904223)>>>0;const y=seed>>>23;const v=65+(seed>>>16)%35;ctx.fillStyle="rgb("+v+","+v+","+v+")";ctx.fillRect(x,y,2,2);}asphalt.update();
 const roadMat=new StandardMaterial("asphalt material",scene);roadMat.diffuseTexture=asphalt;roadMat.specularColor=new Color3(.025,.025,.025);
+conform(ground);
 const pavement=new StandardMaterial("pavement",scene);pavement.diffuseColor=new Color3(.57,.57,.55);pavement.specularColor=Color3.Black();
 const white=new StandardMaterial("road paint",scene);white.diffuseColor=new Color3(.9,.9,.86);white.specularColor=Color3.Black();
 const yellow=new StandardMaterial("center marking",scene);yellow.diffuseColor=new Color3(.94,.67,.14);yellow.specularColor=Color3.Black();
 const batches=new Map<StandardMaterial,Mesh[]>();
-function slab(name:string,x:number,z:number,w:number,d:number,y:number,mat:StandardMaterial){const mesh=MeshBuilder.CreateGround(name,{width:w,height:d},scene);mesh.position.set(x,y,z);mesh.material=mat;mesh.receiveShadows=true;const list=batches.get(mat)||[];list.push(mesh);batches.set(mat,list);return mesh;}
+function slab(name:string,x:number,z:number,w:number,d:number,y:number,mat:StandardMaterial){const mesh=MeshBuilder.CreateGround(name,{width:w,height:d,subdivisionsX:Math.max(1,Math.ceil(w/5)),subdivisionsY:Math.max(1,Math.ceil(d/5))},scene);mesh.position.set(x,y,z);mesh.material=mat;conform(mesh);mesh.receiveShadows=true;const list=batches.get(mat)||[];list.push(mesh);batches.set(mat,list);return mesh;}
 const roads=[-320,-160,0,160,320];
 for(const x of roads){slab("north south road",x,0,10,1000,0,roadMat);for(const side of [-1,1])slab("sidewalk",x+side*6.25,0,2.5,1000,.003,pavement);}
 for(const z of roads){slab("east west road",0,z,1000,10,.001,roadMat);for(const side of [-1,1])slab("sidewalk",0,z+side*6.25,1000,2.5,.004,pavement);}
 for(const x of roads)for(const z of roads){slab("junction",x,z,15,15,.006,roadMat);for(const side of [-1,1])for(let j=0;j<8;j++){slab("crosswalk",x-4.2+j*1.2,z+side*6.1,.55,2,.009,white);slab("crosswalk",x+side*6.1,z-4.2+j*1.2,2,.55,.009,white);}}
 for(const x of roads)for(let z=-490;z<490;z+=10){if(roads.some(v=>Math.abs(z-v)<12))continue;slab("center dash",x,z,.13,4,.009,yellow);for(const side of [-1,1])slab("edge line",x+side*4.6,z,.12,10,.009,white);}
 for(const z of roads)for(let x=-490;x<490;x+=10){if(roads.some(v=>Math.abs(x-v)<12))continue;slab("center dash",x,z,4,.13,.009,yellow);for(const side of [-1,1])slab("edge line",x,z+side*4.6,10,.12,.009,white);}
+// Curved hill road outside the city.
+for(let z=500;z<900;z+=5){const x=roadCurve(z),next=roadCurve(z+5);const seg=slab("hill road",x,z,8,5.5,.025,roadMat);seg.rotation.y=Math.atan2(next-x,5);}
 for(const [mat,meshes] of batches){const merged=Mesh.MergeMeshes(meshes,true,true);if(merged){merged.material=mat;merged.receiveShadows=true;merged.freezeWorldMatrix();}}
 
 // Procedural city blocks, batched by material.
@@ -48,7 +54,7 @@ function block(name:string,x:number,y:number,z:number,w:number,h:number,d:number
 function building(x:number,z:number,w:number,d:number,floors:number,kind:number){const h=floors*3,mat=walls[kind%walls.length];cityColliders.push({x,z,hx:w/2+.15,hz:d/2+.15,height:h});block("building",x,h/2,z,w,h,d,mat);block("foundation",x,.15,z,w+.3,.3,d+.3,walls[1]);
 if(floors<=2){const roof=MeshBuilder.CreateCylinder("hip roof",{diameterTop:0,diameterBottom:1,height:1.7,tessellation:4},scene);roof.rotation.y=Math.PI/4;roof.scaling.set(w*1.5,1,d*1.5);roof.position.set(x,h+.85,z);batch(roof,roofMat);}else{block("flat roof",x,h+.15,z,w+.35,.3,d+.35,roofMat);block("roof equipment",x,h+.8,z,2,1.2,2,mat);}
 for(let f=0;f<floors;f++){const y=1.65+f*3;for(let i=0;i<Math.floor(w/2.4);i++){const wx=x-w/2+1.2+i*2.4;for(const side of [-1,1]){block("window frame",wx,y,z+side*(d/2+.035),1.45,1.45,.08,frameMat);block("window",wx,y,z+side*(d/2+.085),1.27,1.25,.035,windowMat);}}for(let i=0;i<Math.floor(d/3);i++)for(const side of [-1,1])block("side window",x+side*(w/2+.045),y,z-d/2+1.5+i*3,.08,1.3,1.4,windowMat);}
-block("entrance",x,.99,z-d/2-.08,1.2,1.98,.12,doorMat);}
+block("entrance",x,.99,z-d/2-.08,1.2,1.98,.12,doorMat);block("entrance canopy",x,2.15,z-d/2-.4,1.8,.16,.9,roofMat);for(let f=1;f<floors;f++){block("balcony slab",x,f*3+.25,z-d/2-.55,w-.8,.18,1.1,walls[1]);block("balcony railing",x,f*3+.8,z-d/2-1.04,w-.8,.65,.08,frameMat);}}
 function tree(x:number,z:number){cityColliders.push({x,z,hx:.125,hz:.125,height:2.4});block("tree trunk",x,1.2,z,.25,2.4,.25,trunkMat);const crown=MeshBuilder.CreateSphere("tree crown",{diameter:3.3,segments:6},scene);crown.position.set(x,3,z);crown.scaling.y=1.25;batch(crown,leafMat);}
 for(let bx=0;bx<4;bx++)for(let bz=0;bz<4;bz++){const x=roads[bx],z=roads[bz];const commercial=(bx+bz)%3===0;
 for(let i=0;i<4;i++)for(let j=0;j<3;j++){const px=x+24+i*37,pz=z+28+j*49;building(px,pz,commercial?19:12,commercial?22:13,commercial?3+(i+j)%5:1+(i+j)%2,(i+j+bx+bz)%4);}
@@ -56,6 +62,21 @@ for(let k=0;k<5;k++){tree(x+10,z+20+k*29);tree(x+20+k*29,z+10);}
 const lotX=x+80,lotZ=z+145;block("parking lot",lotX,.012,lotZ,45,.024,15,roadMat);for(let k=0;k<14;k++)block("parking stripe",lotX-20+k*3,.03,lotZ,.10,.015,5,white);
 }
 for(const x of roads)for(let z=-440;z<=440;z+=40){if(roads.some(v=>Math.abs(z-v)<15))continue;cityColliders.push({x:x+7,z,hx:.065,hz:.065,height:6});block("streetlight pole",x+7,3,z,.13,6,.13,poleMat);block("streetlight arm",x+5.8,6,z,2.5,.13,.13,poleMat);block("streetlight head",x+4.7,5.92,z,.55,.14,.32,frameMat);}
+const signalDark=cityMat("signal housing",.055,.06,.065);
+const signalMaterials=[new StandardMaterial("red signal",scene),new StandardMaterial("amber signal",scene),new StandardMaterial("green signal",scene)];
+const signalColors=[new Color3(1,.025,.015),new Color3(1,.55,.015),new Color3(.025,.9,.32)];
+const signalLamps:{mesh:Mesh;axis:number;index:number}[]=[];
+for(const x of roads)for(const z of roads)for(const axis of [0,1]){
+ const px=x+(axis?6:-6),pz=z+(axis?-6:6);
+ block("signal pole",px,2.8,pz,.18,5.6,.18,poleMat);cityColliders.push({x:px,z:pz,hx:.09,hz:.09,height:5.6});
+ const housing=block("signal housing",px,5.3,pz,axis?.24:1.2,.42,axis?1.2:.24,signalDark);
+ for(let i=0;i<3;i++){const lamp=MeshBuilder.CreateSphere("signal lens",{diameter:.28,segments:8},scene);lamp.position.set(px+(axis?-.16:(i-1)*.36),5.3,pz+(axis?(i-1)*.36:-.16));lamp.material=signalMaterials[i];signalLamps.push({mesh:lamp,axis,index:i});}
+ block("stop line",x+(axis?8:2.5),.012,z+(axis?2.5:8),axis?.25:4.5,.018,axis?4.5:.25,white);
+}
+const offSignal=cityMat("unlit signal",.07,.075,.08);
+function updateSignals(){const t=(performance.now()/1000)%60;for(let i=0;i<3;i++){signalMaterials[i].diffuseColor=signalColors[i];signalMaterials[i].emissiveColor=signalColors[i].scale(.8);}for(const l of signalLamps){const q=(t+l.axis*30)%60;const active=q<25?2:q<28?1:0;l.mesh.material=l.index===active?signalMaterials[l.index]:offSignal;}}
+for(const x of roads)for(let z=-300;z<320;z+=40){if(roads.some(v=>Math.abs(z-v)<15))continue;block("utility pole",x-7,4,z,.24,8,.24,poleMat);cityColliders.push({x:x-7,z,hx:.12,hz:.12,height:8});if(!roads.some(v=>v>z&&v<z+40)){const wire=MeshBuilder.CreateLines("overhead wire",{points:[new Vector3(x-7,7.5,z),new Vector3(x-7,7.1,z+20),new Vector3(x-7,7.5,z+40)]},scene);wire.color=new Color3(.12,.12,.13);}}
+for(const x of roads)for(let z=-300;z<320;z+=20){if(roads.some(v=>Math.abs(z-v)<15))continue;for(const side of [-1,1])block("curb",x+side*5.1,.06,z,.2,.12,18,pavement);}
 for(const [mat,meshes] of cityBatches){const merged=Mesh.MergeMeshes(meshes,true,true);if(merged){merged.material=mat;merged.receiveShadows=true;merged.freezeWorldMatrix();shadows.addShadowCaster(merged);}}
 
 const grid:Vector3[][]=[];for(let i=-25;i<=25;i++){grid.push([new Vector3(i,.01,-25),new Vector3(i,.01,25)],[new Vector3(-25,.01,i),new Vector3(25,.01,i)]);}MeshBuilder.CreateLineSystem("grid",{lines:grid},scene).isVisible=false;
@@ -224,7 +245,7 @@ function toggleWalk(){if(transition>0)return;if(!ready){rideStatus.textContent="
 exitPending=false;rideStatus.textContent="";
 entering=walking;transition=1.1;doorTarget=1.05;keys.clear();controls();}
 function finishRide(){walking=!entering;rideButton.textContent=walking?'Enter vehicle (E)':'Exit vehicle (E)';keys.clear();controls();
-if(walking){walkPos.copyFrom(pos(19));const side=pos(20).subtract(pos(18)).normalize();walkPos.addInPlace(side.scale(1.8));if(Math.abs(walkPos.x-3.5)<.8&&Math.abs(walkPos.z)<1.8)walkPos.addInPlace(side.scale(-3.6));walkPos.y=1.65;walker.position.copyFrom(walkPos);camera.detachControl();cockpit.detachControl();glazing.setEnabled(true);exteriorBody.setEnabled(true);cabin.setEnabled(true);scene.activeCamera=walker;walker.attachControl(canvas,true);}
+if(walking){walkPos.copyFrom(pos(19));const side=pos(20).subtract(pos(18)).normalize();walkPos.addInPlace(side.scale(1.8));if(Math.abs(walkPos.x-3.5)<.8&&Math.abs(walkPos.z)<1.8)walkPos.addInPlace(side.scale(-3.6));walkPos.y=terrainHeight(walkPos.x,walkPos.z)+1.65;walker.position.copyFrom(walkPos);camera.detachControl();cockpit.detachControl();glazing.setEnabled(true);exteriorBody.setEnabled(true);cabin.setEnabled(true);scene.activeCamera=walker;walker.attachControl(canvas,true);}
 else{walker.detachControl();driveView();avatar.isVisible=false;}}
 rideButton.onclick=toggleWalk;
 const keys=new Set<string>();const driveKeys=["KeyW","KeyS","KeyA","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"];
@@ -244,6 +265,6 @@ const nx=walkPos.x+(Math.sin(yaw)*f+Math.cos(yaw)*s)*scale,nz=walkPos.z+(Math.co
 const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.z),dx=nx-c.x,dz=nz-c.z;
 if(!cityCollision.blocked(nx,nz,.28)&&!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
-walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();scene.render();
-stats.textContent="ROADVERSE · Phase 10.3.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),terrainHeight(walkPos.x,walkPos.z)+(thirdPerson?2.2:1.65),walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();updateSignals();scene.render();
+stats.textContent="ROADVERSE · Phase 10.6\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});

@@ -1,3 +1,4 @@
+import {terrainHeight} from "./terrain.ts";
 import {CollisionGrid,type Collider} from "./collision.ts";
 export type Node={x:number;y:number;z:number;vx:number;vy:number;vz:number;mass:number};
 export type Beam={a:number;b:number;rest:number;original:number; stiffness:number; damping:number; strain:number;broken:boolean};
@@ -35,7 +36,7 @@ export class SoftBody {
  p.vx+=nx*impulse/p.mass;p.vy+=ny*impulse/p.mass;p.vz+=nz*impulse/p.mass;
  q.vx-=nx*impulse/q.mass;q.vy-=ny*impulse/q.mass;q.vz-=nz*impulse/q.mass;
  }
- for(const n of this.nodes){n.x+=n.vx*dt;n.y+=n.vy*dt;n.z+=n.vz*dt;if(n.y<.08){n.y=.08;const impact=Math.max(0,-n.vy);n.vy=impact*.08;const speed=Math.hypot(n.vx,n.vz);const scale=speed>0?Math.max(0,1-.65*impact/speed):0;n.vx*=scale;n.vz*=scale;} this.contactBox(n);}
+ for(const n of this.nodes){n.x+=n.vx*dt;n.y+=n.vy*dt;n.z+=n.vz*dt;if(n.y<terrainHeight(n.x,n.z)+.08){n.y=terrainHeight(n.x,n.z)+.08;const impact=Math.max(0,-n.vy);n.vy=impact*.08;const speed=Math.hypot(n.vx,n.vz);const scale=speed>0?Math.max(0,1-.65*impact/speed):0;n.vx*=scale;n.vz*=scale;} this.contactBox(n);}
  for(let a=0;a<this.nodes.length;a++)for(let b=a+1;b<this.nodes.length;b++){const p=this.nodes[a],q=this.nodes[b];const x=q.x-p.x,y=q.y-p.y,z=q.z-p.z,l=Math.hypot(x,y,z);if(l>=.16||l<1e-8)continue;const f=(.16-l)/l,wp=q.mass/(p.mass+q.mass),wq=1-wp;p.x-=x*f*wp;p.y-=y*f*wp;p.z-=z*f*wp;q.x+=x*f*wq;q.y+=y*f*wq;q.z+=z*f*wq;}
 
  this.shellContact();
@@ -105,9 +106,9 @@ export class SoftBody {
  n.vy+=spring*dt/n.mass;
  w.vy+=(-9.81-spring/mass)*dt;
  w.y+=w.vy*dt;
- w.grounded=w.y<=radius;
+ const surface=terrainHeight(w.x,w.z);w.grounded=w.y<=radius+surface;
  w.load=0;
- if(w.grounded){w.load=Math.max(0,-w.vy*mass/dt);w.y=radius;w.vy=0;
+ if(w.grounded){w.load=Math.max(0,-w.vy*mass/dt);w.y=radius+surface;w.vy=0;
  const center=this.steer*Math.min(.65,Math.atan(3.2*8/Math.max(1,this.speed*this.speed))+.12);
  const radiusTurn=3.2/Math.max(.0001,Math.abs(Math.tan(center)));
  const inner=(w.mount===32&&center>0)||(w.mount===30&&center<0);
