@@ -18,7 +18,7 @@ export class SoftBody {
  const c=this.nodes[19],dx=box.x-c.x,dz=box.z-c.z;
  const px=Math.max(-1.03,Math.min(1.03,dx*Math.cos(yaw)-dz*Math.sin(yaw))),pz=Math.max(-2.425,Math.min(2.425,dx*Math.sin(yaw)+dz*Math.cos(yaw)));
  const hitX=Math.abs(x)>Math.abs(z)?-Math.sign(x)*1.03:px,hitZ=Math.abs(z)>=Math.abs(x)?-Math.sign(z)*2.425:pz;
- const depth=Math.min(.55,(speed-2)*.025),radius=Math.min(1.5,.48+Math.min(box.hx,box.hz)*.5);
+ const depth=Math.min(.75,(speed-2)*.034),radius=Math.min(1.6,.48+Math.min(box.hx,box.hz)*.5+Math.min(.35,speed*.012));
  const old=this.dents.find(d=>Math.hypot(d.x-hitX,d.z-hitZ)<.25&&d.nx*x+d.nz*z>.7);
  if(old)old.depth=Math.min(.75,old.depth+depth);else if(this.dents.length<64)this.dents.push({x:hitX,z:hitZ,nx:x,nz:z,depth,radius});
  }
