@@ -75,6 +75,16 @@ function loft(name:string,sections:number[][],mat:PBRMaterial,arch=false){
 const exteriorBody=loft("sculpted body",[[-2.425,.76,-.30,.37],[-2.25,.94,-.42,.48],[-1.65,1.03,-.43,.51],[-.8,.97,-.43,.53],[0,.97,-.43,.54],[.85,.98,-.43,.52],[1.6,1.03,-.43,.47],[2.2,.94,-.39,.40],[2.425,.78,-.30,.32]],paint,true);
 glass.alpha=.94;glass.transparencyMode=PBRMaterial.PBRMATERIAL_ALPHABLEND;
 const glazing=loft("curved glazing",[[-1.45,.68,.42,.48],[-1.0,.77,.43,.89],[-.55,.78,.44,1.11],[.35,.76,.44,1.13],[.8,.73,.43,.91],[1.25,.66,.42,.48]],glass);
+// Close the side window openings between the beltline and roof.
+for(const side of [-1,1]){
+ const positions:number[]=[],indices:number[]=[],normals:number[]=[];
+ const sections=[[-1.45,.91,.48,.68,.48],[-1.0,.94,.48,.70,.89],[-.55,.95,.48,.70,1.08],[.35,.95,.48,.69,1.10],[.8,.95,.48,.67,.90],[1.25,.92,.48,.66,.48]];
+ for(const [z,bx,by,tx,ty] of sections)positions.push(side*bx,by,z,side*tx,ty,z);
+ for(let i=0;i<sections.length-1;i++){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+ VertexData.ComputeNormals(positions,indices,normals);
+ const data=new VertexData();data.positions=positions;data.indices=indices;data.normals=normals;
+ const pane=new Mesh("side glazing "+side,scene);data.applyToMesh(pane);pane.parent=shell;pane.material=glass;
+}
 loft("roof",[[-.85,.61,.84,.91],[-.5,.76,.94,1.12],[.35,.74,.96,1.14],[.65,.68,.85,.99]],paint);
 function detail(name:string,x:number,y:number,z:number,sx:number,sy:number,sz:number,mat:PBRMaterial){const b=MeshBuilder.CreateSphere(name,{diameter:1,segments:24},scene);b.scaling.set(sx,sy,sz);b.position.set(x,y,z);b.parent=shell;b.material=mat;return b;}
 function trim(name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:PBRMaterial){const mesh=MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);mesh.parent=shell;mesh.position.set(x,y,z);mesh.material=mat;return mesh;}
@@ -205,6 +215,6 @@ const nx=walkPos.x+(Math.sin(yaw)*f+Math.cos(yaw)*s)*scale,nz=walkPos.z+(Math.co
 const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.z),dx=nx-c.x,dz=nz-c.z;
 if(!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
-walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=cockpitView&&!walking?.12:.94;scene.render();
-stats.textContent="ROADVERSE · Phase 10.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;scene.render();
+stats.textContent="ROADVERSE · Phase 10.1.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
