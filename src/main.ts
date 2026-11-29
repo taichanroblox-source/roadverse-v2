@@ -142,7 +142,7 @@ for(const x of [-.43,.43]){for(const z of [-.65,.35]){inside("seat cushion",x,.0
 inside("dashboard",0,.46,.94,1.48,.23,.38,dashMat);
 inside("center console",0,.17,.32,.23,.26,.75,dashMat);
 inside("floor",0,-.29,-.12,1.65,.08,2.65,dashMat);
-for(const side of [-1,1])inside("interior door trim",side*.85,.12,-.75,.12,.62,1.1,leather);
+for(const side of [-1,1])inside("interior door trim",side*.80,.10,-.75,.10,.58,1.1,leather);
 inside("front bulkhead",0,.05,1.12,1.65,.62,.12,dashMat);
 inside("rear bulkhead",0,.14,-1.45,1.65,.65,.12,dashMat);
 inside("gear selector base",0,.32,.35,.19,.04,.32,black);
@@ -162,7 +162,16 @@ const gauge=MeshBuilder.CreatePlane("instruments",{width:.36,height:.18},scene);
 inside("navigation screen",0,.59,.76,.25,.15,.025,black);
 inside("rearview mirror",0,.91,.67,.24,.065,.04,chrome);
 const door=new TransformNode("driver door overlay",scene);door.parent=shell;door.position.set(.96,.04,.92);
-const panel=trim("driver door panel",0,0,0,.12,.64,.95,paint);panel.parent=door;panel.position.set(-.025,.05,-.48);const doorTrim=trim("driver inner trim",0,0,0,.045,.55,.88,leather);doorTrim.parent=door;doorTrim.position.set(-.095,.05,-.48);
+// Painted upper door skins bridge the cabin cutout to the window beltline.
+for(const side of [-1,1]){
+ for(const [rear,front] of [[-1.45,-.03],[-.03,.92],[.92,1.25]]){
+ if(side===1&&rear===-.03)continue;
+ const skin=trim("painted door upper skin",side*.955,.285,(rear+front)/2,.10,.40,front-rear-.008,paint);
+ skin.receiveShadows=true;shadows.addShadowCaster(skin);
+ }
+}
+const panel=trim("driver door panel",0,0,0,.12,.86,.95,paint);panel.parent=door;panel.position.set(.005,.01,-.475);
+const doorTrim=trim("driver inner trim",0,0,0,.045,.72,.88,leather);doorTrim.parent=door;doorTrim.position.set(-.095,.01,-.48);
 const handle=trim("driver door handle",0,0,0,.04,.035,.18,chrome);handle.parent=door;handle.position.set(.045,.30,-.70);
 const modelState="Original curved sedan";
 let showSkeleton=false;const toggle=document.createElement("button");toggle.textContent="Show skeleton";document.querySelector("#debug")!.append(toggle);
@@ -219,5 +228,5 @@ const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.
 if(!cityCollision.blocked(nx,nz,.28)&&!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
 walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;scene.render();
-stats.textContent="ROADVERSE · Phase 10.2\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+stats.textContent="ROADVERSE · Phase 10.2.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
