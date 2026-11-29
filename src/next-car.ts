@@ -45,5 +45,12 @@ export function createSedan(scene:Scene,shadows:ShadowGenerator){
  inside("steering hub",.39,.98,.58,.13,.09,.045,black);
  inside("instrument cluster",.39,1.02,.82,.33,.12,.04,black);
  inside("center display",0,1.03,.82,.26,.15,.035,black);
+ const display=mat("instrument illumination",.08,.15,.22,0,.35);display.emissiveColor=new Color3(.12,.35,.65);
+ for(const x of [.30,.48]){const dial=inside("instrument dial",x,1.025,.795,.125,.085,.012,display);for(let j=0;j<5;j++)inside("dial tick",x-.045+j*.022,1.05,.785,.006,.012,.006,white);}
+ inside("infotainment glass",0,1.03,.795,.23,.12,.012,display);
+ for(const x of [-.52,.52])for(let j=0;j<5;j++)inside("air vent",x,.95+j*.012,.67,.21,.006,.025,alloy);
+ for(const x of [-.71,.71]){inside("door trim",x,.77,-.05,.07,.29,1.65,leather);inside("door armrest",x,.85,.05,.12,.07,.65,black);}
+ inside("gear selector",0,.86,.35,.07,.13,.07,chrome);
+ for(const x of [.32,.45])inside("pedal",x,.62,.79,.065,.12,.025,alloy);
  return {root,wheels,cabin,steeringWheel};
 }

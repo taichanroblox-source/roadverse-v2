@@ -34,6 +34,16 @@ async function start(){
  document.querySelector("#rain")?.addEventListener("click",()=>{rain=!rain;asphalt.roughness=rain?.22:.94;scene.fogMode=rain?Scene.FOGMODE_EXP2:Scene.FOGMODE_NONE;scene.fogDensity=.025;});
  let audio:AudioContext|undefined,osc:OscillatorNode|undefined,gain:GainNode|undefined;document.querySelector("#sound")?.addEventListener("click",()=>{if(!audio){audio=new AudioContext();osc=audio.createOscillator();gain=audio.createGain();osc.type="triangle";osc.frequency.value=45;gain.gain.value=.025;osc.connect(gain);gain.connect(audio.destination);osc.start();}else if(audio.state==="running"){void audio.suspend();return;}void audio.resume();});
  document.querySelector("#quality")?.addEventListener("click",()=>{const low=engine.getHardwareScalingLevel()===1;engine.setHardwareScalingLevel(low?1.5:1);pipeline.samples=low?1:4;});
+ const pavement=new PBRMaterial("sidewalk",scene);pavement.albedoColor=new Color3(.48,.46,.42);pavement.roughness=.95;
+ const poleMat=new PBRMaterial("utility concrete",scene);poleMat.albedoColor=new Color3(.38,.39,.4);poleMat.roughness=.85;
+ for(const side of [-1,1]){
+ const walk=MeshBuilder.CreateBox("sidewalk",{width:2.5,height:.14,depth:90},scene);walk.position.set(side*6.4,.07,0);walk.material=pavement;walk.receiveShadows=true;
+ for(let i=0;i<7;i++){const z=-39+i*13;const pole=MeshBuilder.CreateCylinder("utility pole",{height:7,diameter:.22,tessellation:12},scene);pole.position.set(side*7,3.5,z);pole.material=poleMat;shadows.addShadowCaster(pole);
+ const arm=MeshBuilder.CreateBox("utility crossbar",{width:1.5,height:.12,depth:.12},scene);arm.position.set(side*7,6.6,z);arm.material=poleMat;
+ if(i<6)for(const offset of [-.5,.5]){const points=Array.from({length:9},(_,j)=>new Vector3(side*7+offset,6.6-.35*Math.sin(j*Math.PI/8),z+j*13/8));MeshBuilder.CreateLines("overhead cable",{points},scene);}
+ }
+ }
+ for(const z of [-30,30])for(let j=0;j<10;j++){const stripe=MeshBuilder.CreateBox("crosswalk",{width:.55,height:.013,depth:2.6},scene);stripe.position.set(-4.05+j*.9,.015,z);stripe.material=road;}
  const model=createSedan(scene,shadows);const car=model.root;const cockpit=new UniversalCamera('cockpit',new Vector3(.39,1.16,-.05),scene);cockpit.parent=car;cockpit.rotation.set(0,0,0);cockpit.minZ=.025;let insideView=false;document.querySelector('#camera')?.addEventListener('click',()=>{insideView=!insideView;model.cabin.isVisible=!insideView;const previous=scene.activeCamera;const next=insideView?cockpit:camera;
  if(previous)previous.detachControl();
  scene.postProcessRenderPipelineManager.detachCamerasFromRenderPipeline("ambient occlusion",camera);
@@ -51,7 +61,7 @@ async function start(){
  document.querySelector("#repair")?.addEventListener("click",()=>{for(const d of debris){d.mesh.parent=car;d.mesh.rotationQuaternion=null;d.mesh.position.copyFrom(d.original);d.mesh.rotation.copyFrom(d.rotation);}debris.length=0;});
  const keys=new Set<string>();window.addEventListener("keydown",e=>{keys.add(e.code);if(["KeyW","KeyA","KeyS","KeyD","Space"].includes(e.code))e.preventDefault();});window.addEventListener("keyup",e=>keys.delete(e.code));window.addEventListener("blur",()=>keys.clear());
  scene.onBeforeRenderObservable.add(()=>{
- const dt=Math.min(.05,engine.getDeltaTime()/1000);for(const d of debris){d.fall+=dt*2;d.mesh.position.y=Math.max(.08,d.mesh.position.y-d.fall*dt);}
+ const dt=Math.min(.05,engine.getDeltaTime()/1000);for(const d of debris){d.fall+=dt*2;d.mesh.position.y=Math.max(.08,d.mesh.position.y-d.fall*dt);if(d.mesh.position.y>.08){d.mesh.rotate(Vector3.Right(),dt*.8);d.mesh.rotate(Vector3.Up(),dt*.4);}}
  const forward=Vector3.TransformNormal(Vector3.Forward(),chassis.computeWorldMatrix(true)).normalize();
  const v=vehicle.body.getLinearVelocity();const speed=Vector3.Dot(v,forward);
  for(const m of traffic){m.position.z+=(m.position.x>0?1:-1)*4*dt;if(m.position.z>45)m.position.z=-45;if(m.position.z< -45)m.position.z=45;}if(osc&&audio)osc.frequency.setTargetAtTime(45+Math.abs(speed)*5,audio.currentTime,.1);
