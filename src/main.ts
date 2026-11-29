@@ -236,7 +236,12 @@ function updateDamage(){
  const right=Math.pow(Math.max(0,x/1.03),3),left=Math.pow(Math.max(0,-x/1.03),3);
  v[i+2]+=-body.damage[0]*front+body.damage[1]*rear;
  v[i]+=-body.damage[2]*right+body.damage[3]*left;
- v[i+1]-=.12*(body.damage[0]*front+body.damage[1]*rear+body.damage[2]*right+body.damage[3]*left);
+ const end=body.damage[0]*front+body.damage[1]*rear;
+ const side=body.damage[2]*right+body.damage[3]*left;
+ const fold=Math.sin(z*11+x*4)*.16+Math.sin(z*5-x*8)*.10;
+ v[i+1]+=end*(fold-.12)+side*(Math.sin(z*8)*.18-.08);
+ v[i]+=end*Math.sin(z*7+x*5)*.15;
+ v[i+2]+=side*Math.sin(z*9)*.12;
  }
  const normals:number[]=[];if(body.damage.every(d=>d===0))normals.push(...item.normals);else VertexData.ComputeNormals(v,item.indices,normals);
  item.mesh.setVerticesData("position",v,true);item.mesh.setVerticesData("normal",normals,true);item.mesh.refreshBoundingInfo();
@@ -251,19 +256,19 @@ const npcGlass=new StandardMaterial("npc glass",scene);npcGlass.diffuseColor=new
 const npcRubber=new StandardMaterial("npc rubber",scene);npcRubber.diffuseColor=new Color3(.045,.045,.045);npcRubber.specularColor=Color3.Black();
 function npcBox(root:TransformNode,name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:StandardMaterial){const b=MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);b.parent=root;b.position.set(x,y,z);b.material=mat;return b;}
 for(let i=0;i<30;i++){
- const axis=i%2,dir=i%4<2?1:-1,lane=roads[Math.floor(i/2)%5],root=new TransformNode("traffic "+i,scene);
+ const axis=i%2,dir=i%4<2?1:-1,lane=i<4?0:roads[Math.floor(i/2)%5],root=new TransformNode("traffic "+i,scene);
  npcBox(root,"body",0,.56,0,1.8,.65,4.3,npcPaint[i%3]);npcBox(root,"cabin",0,1.02,-.15,1.45,.55,2.1,npcGlass);
  for(const x of [-.85,.85])for(const z of [-1.35,1.35]){const wheel=MeshBuilder.CreateCylinder("npc wheel",{diameter:.64,height:.22,tessellation:12},scene);wheel.parent=root;wheel.position.set(x,.32,z);wheel.rotation.z=Math.PI/2;wheel.material=npcRubber;}
  root.rotation.y=axis?dir*Math.PI/2:dir===1?0:Math.PI;
- trafficCars.push({root,axis,lane,dir,s:-440+((i*97)%880),speed:0});
+ trafficCars.push({root,axis,lane,dir,s:i<4?25+i*12:-440+((i*97)%880),speed:0});
 }
 const pedestrians:{root:TransformNode;legs:Mesh[];axis:number;lane:number;s:number;dir:number;phase:number}[]=[];
 const skin=new StandardMaterial("pedestrian skin",scene);skin.diffuseColor=new Color3(.66,.48,.35);
 const clothing=new StandardMaterial("pedestrian clothing",scene);clothing.diffuseColor=new Color3(.24,.34,.48);
-for(let i=0;i<24;i++){const root=new TransformNode("pedestrian "+i,scene),axis=i%2,dir=i%4<2?1:-1,lane=roads[Math.floor(i/2)%5]+(i%3===0?-6.3:6.3);
+for(let i=0;i<24;i++){const root=new TransformNode("pedestrian "+i,scene),axis=i%2,dir=i%4<2?1:-1,lane=(i<4?0:roads[Math.floor(i/2)%5])+(i%3===0?-6.3:6.3);
  npcBox(root,"torso",0,1.12,0,.40,.58,.24,clothing);const head=MeshBuilder.CreateSphere("head",{diameter:.25,segments:8},scene);head.parent=root;head.position.y=1.55;head.material=skin;
  const legs=[-.11,.11].map(x=>npcBox(root,"leg",x,.40,0,.15,.76,.16,npcRubber));for(const x of [-.26,.26])npcBox(root,"arm",x,1.07,0,.12,.52,.13,clothing);
- pedestrians.push({root,legs,axis,lane,s:-300+(i*73)%600,dir,phase:i});
+ pedestrians.push({root,legs,axis,lane,s:i<4?12+i*7:-300+(i*73)%600,dir,phase:i});
 }
 function updateAgents(dt:number){
  const time=(performance.now()/1000)%60;
@@ -314,7 +319,7 @@ if(walking){walkPos.copyFrom(pos(19));const side=pos(20).subtract(pos(18)).norma
 else{walker.detachControl();driveView();avatar.isVisible=false;}}
 rideButton.onclick=toggleWalk;
 const keys=new Set<string>();const driveKeys=["KeyW","KeyS","KeyA","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"];
-function controls(){worker.postMessage({type:"input",generation,paused,throttle:(selectorMode==="AUTO"||selectorMode==="D")&&!walking&&!exitPending&&transition<=0&&keys.has("KeyW")?1:0,reverse:(selectorMode==="AUTO"||selectorMode==="R")&&!walking&&!exitPending&&transition<=0&&(selectorMode==="R"?keys.has("KeyW"):keys.has("KeyS"))?1:0,brake:selectorMode==="P"||(selectorMode!=="AUTO"&&keys.has("KeyS"))||walking||exitPending||transition>0||keys.has("Space")?1:0,steer:walking?0:Numberkeys.has("KeyD")-Numberkeys.has("KeyA")});}
+function controls(){worker.postMessage({type:"input",generation,paused,throttle:(selectorMode==="AUTO"||selectorMode==="D")&&!walking&&!exitPending&&transition<=0&&keys.has("KeyW")?1:0,reverse:(selectorMode==="AUTO"||selectorMode==="R")&&!walking&&!exitPending&&transition<=0&&(selectorMode==="R"?keys.has("KeyW"):keys.has("KeyS"))?1:0,brake:selectorMode==="P"||(selectorMode!=="AUTO"&&keys.has("KeyS"))||walking||exitPending||transition>0||keys.has("Space")?1:0,steer:walking?0:Number(keys.has("KeyD"))-Number(keys.has("KeyA"))});}
 window.addEventListener("keydown",e=>{if((e.code==="KeyE"||e.key.toLowerCase()==="e")&&!e.repeat){e.preventDefault();toggleWalk();return;}if(e.code==="KeyV"&&!e.repeat){if(walking)thirdPerson=!thirdPerson;else{cockpitView=!cockpitView;driveView();}return;}if(e.code==='KeyG'&&!e.repeat){shift();return;}if(e.code==='KeyO'&&!e.repeat&&Math.abs(body.speed)<.5&&transition<=0){doorTarget=doorTarget?0:1.05;return;}if(driveKeys.includes(e.code)){e.preventDefault();if(!keys.has(e.code)){keys.add(e.code);controls();}}});
 window.addEventListener("keyup",e=>{if(driveKeys.includes(e.code)){keys.delete(e.code);controls();}});
 window.addEventListener("blur",()=>{keys.clear();controls();});
@@ -331,5 +336,5 @@ const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.
 if(!cityCollision.blocked(nx,nz,.28)&&!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
 walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),terrainHeight(walkPos.x,walkPos.z)+(thirdPerson?2.2:1.65),walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();updateSignals();updateAgents(frame);scene.render();
-stats.textContent="ROADVERSE · Phase 11.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+stats.textContent="ROADVERSE · Phase 11.1.1 / 14.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
