@@ -270,8 +270,8 @@ const pants=[personMat("denim",.15,.22,.32),personMat("charcoal trousers",.19,.1
 const hair=personMat("hair",.075,.052,.038),eyes=personMat("eyes",.12,.09,.07),eyeWhite=personMat("eye white",.78,.76,.70);
 function oval(parent:TransformNode,name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:StandardMaterial,segments=10){const mesh=MeshBuilder.CreateSphere(name,{diameter:1,segments},scene);mesh.parent=parent;mesh.position.set(x,y,z);mesh.scaling.set(w,h,d);mesh.material=mat;return mesh;}
 function joint(parent:TransformNode,name:string,x:number,y:number,z:number){const j=new TransformNode(name,scene);j.parent=parent;j.position.set(x,y,z);return j;}
-for(let i=0;i<24;i++){
- const root=new TransformNode("pedestrian "+i,scene),axis=i%2,dir=i%4<2?1:-1,lane=(i<4?0:roads[Math.floor(i/2)%5])+(i%3===0?-6.3:6.3);
+function createPerson(i:number){
+ const root=new TransformNode("person "+i,scene);
  const skin=skins[i%3],shirt=clothes[i%4],trousers=pants[i%2];root.scaling.setAll(.94+(i%5)*.035);
  oval(root,"pelvis",0,.89,0,.32,.24,.23,trousers);
  oval(root,"waist",0,1.05,0,.30,.32,.22,shirt);
@@ -296,8 +296,14 @@ for(let i=0;i<24;i++){
  oval(elbow,"forearm",0,-.12,0,.095,.26,.105,shirt);
  oval(elbow,"hand",0,-.285,.012,.083,.13,.07,skin);
  }
- pedestrians.push({root,legs,knees,arms,axis,lane,s:i<4?12+i*7:-300+(i*73)%600,dir,phase:i});
+ oval(root,"mouth",0,1.59,.104,.065,.012,.012,eyes);
+ for(const side of [-1,1])oval(root,"eyebrow",side*.044,1.704,.095,.045,.009,.012,hair);
+ return {root,legs,knees,arms,phase:i};
 }
+for(let i=0;i<24;i++){const axis=i%2,dir=i%4<2?1:-1,lane=(i<4?0:roads[Math.floor(i/2)%5])+(i%3===0?-6.3:6.3);pedestrians.push({...createPerson(i),axis,lane,s:i<4?12+i*7:-300+(i*73)%600,dir});}
+const playerPerson=createPerson(25);playerPerson.root.setEnabled(false);
+function animatePerson(p:ReturnType<typeof createPerson>,moving:boolean,dt:number){if(moving)p.phase+=dt*7;p.legs.forEach((leg,i)=>{const swing=moving?Math.sin(p.phase+i*Math.PI):0;const blend=Math.min(1,dt*12);leg.rotation.x+=(swing*.42-leg.rotation.x)*blend;p.knees[i].rotation.x+=((moving?Math.max(0,-swing)*.65:0)-p.knees[i].rotation.x)*blend;p.arms[i].rotation.x+=(-swing*.32-p.arms[i].rotation.x)*blend;});}
+
 let agentSync=0;
 function updateAgents(dt:number){
  const time=(performance.now()/1000)%60;
@@ -312,7 +318,7 @@ function updateAgents(dt:number){
  const x=c.axis?c.s:lateral,z=c.axis?lateral:c.s;c.root.position.set(x,terrainHeight(x,z),z);
  }
  for(const p of pedestrians){const cross=roads.find(v=>(v-p.s)*p.dir>=0&&(v-p.s)*p.dir<8);const q=(time+p.axis*30)%60;const moving=cross===undefined||q<25;p.s+=moving?p.dir*1.25*dt:0;if(Math.abs(p.s)>320)p.s=-p.dir*320;
- const x=p.axis?p.s:p.lane,z=p.axis?p.lane:p.s;p.root.position.set(x,terrainHeight(x,z)+.02,z);p.root.rotation.y=p.axis?p.dir*Math.PI/2:p.dir===1?0:Math.PI;if(moving)p.phase+=dt*7;p.legs.forEach((leg,i)=>{const swing=moving?Math.sin(p.phase+i*Math.PI):0;leg.rotation.x=swing*.42;p.knees[i].rotation.x=moving?Math.max(0,-swing)*.65:0;p.arms[i].rotation.x=-swing*.32;});
+ const x=p.axis?p.s:p.lane,z=p.axis?p.lane:p.s;p.root.position.set(x,terrainHeight(x,z)+.02,z);p.root.rotation.y=p.axis?p.dir*Math.PI/2:p.dir===1?0:Math.PI;animatePerson(p,moving,dt);
  }
 }
 
@@ -363,7 +369,7 @@ const f=Number(keys.has("KeyW"))-Number(keys.has("KeyS")),s=Number(keys.has("Key
 const nx=walkPos.x+(Math.sin(yaw)*f+Math.cos(yaw)*s)*scale,nz=walkPos.z+(Math.cos(yaw)*f-Math.sin(yaw)*s)*scale;
 const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.z),dx=nx-c.x,dz=nz-c.z;
 if(!cityCollision.blocked(nx,nz,.28)&&!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
-avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
-walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),terrainHeight(walkPos.x,walkPos.z)+(thirdPerson?2.2:1.65),walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();updateSignals();updateAgents(frame);agentSync+=frame;if(agentSync>=.05){agentSync=0;worker.postMessage({type:"agents",colliders:[...trafficCars.map(c=>({x:c.root.position.x,z:c.root.position.z,hx:c.axis?2.15:.9,hz:c.axis?.9:2.15,height:1.4})),...pedestrians.map(p=>({x:p.root.position.x,z:p.root.position.z,hx:.35,hz:.35,height:1.7}))]});}scene.render();
-stats.textContent="ROADVERSE · Phase 11.3 / 14.4\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+avatar.isVisible=false;playerPerson.root.position.set(walkPos.x,terrainHeight(walkPos.x,walkPos.z),walkPos.z);playerPerson.root.rotation.y=yaw;animatePerson(playerPerson,!!(f||s),dt);
+walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),terrainHeight(walkPos.x,walkPos.z)+(thirdPerson?2.2:1.65),walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}playerPerson.root.setEnabled(walking&&thirdPerson);glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();updateSignals();updateAgents(frame);agentSync+=frame;if(agentSync>=.05){agentSync=0;worker.postMessage({type:"agents",colliders:[...trafficCars.map(c=>({x:c.root.position.x,z:c.root.position.z,hx:c.axis?2.15:.9,hz:c.axis?.9:2.15,height:1.4})),...pedestrians.map(p=>({x:p.root.position.x,z:p.root.position.z,hx:.35,hz:.35,height:1.7}))]});}scene.render();
+stats.textContent="ROADVERSE · Phase 11.4 / 14.4\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
