@@ -52,10 +52,10 @@ const walls=[cityMat("ivory",.76,.73,.65),cityMat("concrete",.55,.57,.59),cityMa
 const roofMat=cityMat("roof tiles",.22,.25,.28),windowMat=cityMat("blue windows",.19,.31,.40),frameMat=cityMat("window frames",.76,.77,.76),doorMat=cityMat("entrance",.24,.19,.15),leafMat=cityMat("leaves",.20,.40,.16),trunkMat=cityMat("bark",.29,.20,.13),poleMat=cityMat("street metal",.35,.37,.39);
 function batch(mesh:Mesh,mat:StandardMaterial){mesh.material=mat;const list=cityBatches.get(mat)||[];list.push(mesh);cityBatches.set(mat,list);return mesh;}
 function block(name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:StandardMaterial){const b=MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);b.position.set(x,y,z);return batch(b,mat);}
-function building(x:number,z:number,w:number,d:number,floors:number,kind:number){const h=floors*3,mat=walls[kind%walls.length];cityColliders.push({x,z,hx:w/2+.15,hz:d/2+.15,height:h});block("building",x,h/2,z,w,h,d,mat);block("foundation",x,.15,z,w+.3,.3,d+.3,walls[1]);
+function building(x:number,z:number,w:number,d:number,floors:number,kind:number){const h=floors*3,mat=walls[kind%walls.length];cityColliders.push({x,z,hx:w/2,hz:d/2,height:h});block("building",x,h/2,z,w,h,d,mat);block("foundation",x,.15,z,w+.3,.3,d+.3,walls[1]);cityColliders.push({x,z,hx:w/2+.15,hz:d/2+.15,height:.3});
 if(floors<=2){const roof=MeshBuilder.CreateCylinder("hip roof",{diameterTop:0,diameterBottom:1,height:1.7,tessellation:4},scene);roof.rotation.y=Math.PI/4;roof.scaling.set(w*1.5,1,d*1.5);roof.position.set(x,h+.85,z);batch(roof,roofMat);}else{block("flat roof",x,h+.15,z,w+.35,.3,d+.35,roofMat);block("roof equipment",x,h+.8,z,2,1.2,2,mat);}
 for(let f=0;f<floors;f++){const y=1.65+f*3;for(let i=0;i<Math.floor(w/2.4);i++){const wx=x-w/2+1.2+i*2.4;for(const side of [-1,1]){block("window frame",wx,y,z+side*(d/2+.035),1.45,1.45,.08,frameMat);block("window",wx,y,z+side*(d/2+.085),1.27,1.25,.035,windowMat);}}for(let i=0;i<Math.floor(d/3);i++)for(const side of [-1,1])block("side window",x+side*(w/2+.045),y,z-d/2+1.5+i*3,.08,1.3,1.4,windowMat);}
-block("entrance",x,.99,z-d/2-.08,1.2,1.98,.12,doorMat);block("entrance canopy",x,2.15,z-d/2-.4,1.8,.16,.9,roofMat);for(let f=1;f<floors;f++){block("balcony slab",x,f*3+.25,z-d/2-.55,w-.8,.18,1.1,walls[1]);block("balcony railing",x,f*3+.8,z-d/2-1.04,w-.8,.65,.08,frameMat);}}
+block("entrance",x,.99,z-d/2-.08,1.2,1.98,.12,doorMat);cityColliders.push({x,z:z-d/2-.08,hx:.6,hz:.06,height:1.98});block("entrance canopy",x,2.15,z-d/2-.4,1.8,.16,.9,roofMat);for(let f=1;f<floors;f++){block("balcony slab",x,f*3+.25,z-d/2-.55,w-.8,.18,1.1,walls[1]);block("balcony railing",x,f*3+.8,z-d/2-1.04,w-.8,.65,.08,frameMat);}}
 function tree(x:number,z:number){cityColliders.push({x,z,hx:.125,hz:.125,height:2.4});block("tree trunk",x,1.2,z,.25,2.4,.25,trunkMat);const crown=MeshBuilder.CreateSphere("tree crown",{diameter:3.3,segments:6},scene);crown.position.set(x,3,z);crown.scaling.y=1.25;batch(crown,leafMat);}
 for(let bx=0;bx<4;bx++)for(let bz=0;bz<4;bz++){const x=roads[bx],z=roads[bz];const commercial=(bx+bz)%3===0;
 for(let i=0;i<4;i++)for(let j=0;j<3;j++){const px=x+24+i*37,pz=z+28+j*49;building(px,pz,commercial?19:12,commercial?22:13,commercial?3+(i+j)%5:1+(i+j)%2,(i+j+bx+bz)%4);}
@@ -90,15 +90,15 @@ const tireMat=new PBRMaterial("matte rubber",scene);tireMat.albedoColor=new Colo
 const tires=body.wheels.map((_,i)=>{const tire=MeshBuilder.CreateCylinder("tire"+i,{diameter:.68,height:.24,tessellation:64},scene);tire.rotationQuaternion=Quaternion.Identity();tire.material=tireMat;shadows.addShadowCaster(tire);return tire;});
 const shell=new TransformNode("sedanPrototype",scene);
 function material(name:string,color:Color3,metal:number,rough:number){const p=new PBRMaterial(name,scene);p.albedoColor=color;p.metallic=metal;p.roughness=rough;return p;}
-const paint=material("metallic graphite",new Color3(.30,.38,.48),.42,.28);paint.clearCoat.isEnabled=true;paint.clearCoat.intensity=1;paint.clearCoat.roughness=.18;
+const paint=material("metallic graphite",new Color3(.30,.38,.48),.58,.22);paint.clearCoat.isEnabled=true;paint.clearCoat.intensity=1;paint.clearCoat.roughness=.10;
 const glass=material("smoked glass",new Color3(.035,.065,.095),.35,.12);
 const chrome=material("polished alloy",new Color3(.75,.78,.82),.55,.28);
 const black=material("grille",new Color3(.025,.028,.033),.15,.5);
 const lamp=material("headlamp",new Color3(.8,.85,.9),.2,.15);lamp.emissiveColor=new Color3(.45,.48,.5);
 const tail=material("tail lamp",new Color3(.55,.015,.02),.2,.2);tail.emissiveColor=new Color3(.22,.005,.005);
 function loft(name:string,sections:number[][],mat:PBRMaterial,arch=false){
- const vertices:number[]=[],indices:number[]=[],normals:number[]=[];const count=64,steps=(sections.length-1)*8;
- for(let i=0;i<=steps;i++){const k=Math.min(sections.length-2,Math.floor(i/8)),t=i/8-k;const q=sections[k].map((v,j)=>{const a=sections[Math.max(0,k-1)][j],b=v,c=sections[k+1][j],d=sections[Math.min(sections.length-1,k+2)][j];return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);});const [z,w,low,high]=q;
+ const vertices:number[]=[],indices:number[]=[],normals:number[]=[];const count=96,steps=(sections.length-1)*12;
+ for(let i=0;i<=steps;i++){const k=Math.min(sections.length-2,Math.floor(i/12)),t=i/12-k;const q=sections[k].map((v,j)=>{const a=sections[Math.max(0,k-1)][j],b=v,c=sections[k+1][j],d=sections[Math.min(sections.length-1,k+2)][j];return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);});const [z,w,low,high]=q;
  for(let j=0;j<count;j++){const angle=j/count*Math.PI*2,x=Math.sign(Math.cos(angle))*Math.pow(Math.abs(Math.cos(angle)),.48)*w;let y=(low+high)/2+Math.sign(Math.sin(angle))*Math.pow(Math.abs(Math.sin(angle)),.48)*(high-low)/2;if(arch&&Math.abs(x)>.67&&Math.sin(angle)<0){const d=Math.min(Math.abs(z-1.6),Math.abs(z+1.6));if(d<.39)y=Math.max(y,-.32+Math.sqrt(.39*.39-d*d));}vertices.push(x,y,z);}
  }
  for(let i=0;i<steps;i++)for(let j=0;j<count;j++){const a=i*count+j,b=i*count+(j+1)%count,c=a+count,d=b+count;const z=(vertices[a*3+2]+vertices[c*3+2])/2;const angle=(j+.5)/count*Math.PI*2;if(arch&&z> -1.45&&z<1.25&&Math.sin(angle)>.08&&Math.abs(Math.cos(angle))<.58)continue;if(arch&&z>-.03&&z<.92&&Math.cos(angle)>.58)continue;if(name==="curved glazing"&&Math.sin(angle)<0)continue;indices.push(a,b,c,b,d,c);}
@@ -164,6 +164,16 @@ for(const side of [-1,1]){
  trim("exhaust opening",side*.62,-.31,-2.46,.18,.065,.025,black);
  trim("underbody rail",side*.58,-.40,0,.12,.06,2.5,black);
 }
+// Separate exterior trim and panel details.
+for(const side of [-1,1]){
+ const seam=trim("bonnet panel seam",side*.73,.455,1.58,.012,.012,1.05,black);seam.rotation.y=side*.10;
+ trim("front bumper side intake",side*.76,-.15,2.37,.24,.10,.035,black);
+ trim("front intake accent",side*.76,-.205,2.39,.24,.018,.025,chrome);
+ trim("rear bumper seam",side*.68,-.12,-2.43,.38,.012,.018,black);
+ trim("rear door lower trim",side*.975,-.23,-.63,.018,.025,.78,chrome);
+}
+trim("bonnet leading seam",0,.385,2.19,1.44,.012,.018,black);
+trim("trunk panel seam",0,.405,-2.17,1.42,.012,.018,black);
 trim("undertray",0,-.39,0,1.12,.06,3.1,black);
 const leather=material("leather",new Color3(.20,.12,.075),0,.83);
 const dashMat=material("dashboard",new Color3(.045,.05,.055),0,.85);
@@ -240,7 +250,8 @@ function updateDamage(){
  const x=v[i]*sx+ox,z=v[i+2]*sz+oz;
  const y=v[i+1]*sy+oy;
  const displacement=crumple(x,y,z,body.dents);
- v[i]+=displacement[0]/sx;v[i+1]+=displacement[1]/sy;v[i+2]+=displacement[2]/sz;
+ const rigid=/lamp|LED|grille|chrome|reflector/.test(item.mesh.name);const factor=rigid?.82:1;
+ v[i]+=factor*displacement[0]/sx;v[i+1]+=factor*displacement[1]/sy;v[i+2]+=factor*displacement[2]/sz;
 
  }
  const normals:number[]=[];if(clean)normals.push(...item.normals);else VertexData.ComputeNormals(v,item.indices,normals);
@@ -370,6 +381,6 @@ const nx=walkPos.x+(Math.sin(yaw)*f+Math.cos(yaw)*s)*scale,nz=walkPos.z+(Math.co
 const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.z),dx=nx-c.x,dz=nz-c.z;
 if(!cityCollision.blocked(nx,nz,.28)&&!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.isVisible=false;playerPerson.root.position.set(walkPos.x,terrainHeight(walkPos.x,walkPos.z),walkPos.z);playerPerson.root.rotation.y=yaw;animatePerson(playerPerson,!!(f||s),frame);
-walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),terrainHeight(walkPos.x,walkPos.z)+(thirdPerson?2.2:1.65),walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}playerPerson.root.setEnabled(walking&&thirdPerson);glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();updateSignals();updateAgents(frame);agentSync+=frame;if(agentSync>=.05){agentSync=0;worker.postMessage({type:"agents",colliders:[...trafficCars.map(c=>({x:c.root.position.x,z:c.root.position.z,hx:c.axis?2.15:.9,hz:c.axis?.9:2.15,height:1.4})),...pedestrians.map(p=>({x:p.root.position.x,z:p.root.position.z,hx:.35,hz:.35,height:1.7}))]});}scene.render();
+walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),terrainHeight(walkPos.x,walkPos.z)+(thirdPerson?2.2:1.65),walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}playerPerson.root.setEnabled(walking&&thirdPerson);glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();updateSignals();updateAgents(frame);agentSync+=frame;if(agentSync>=.05){agentSync=0;worker.postMessage({type:"agents",colliders:[...trafficCars.flatMap(c=>[-1.45,0,1.45].map((offset,i)=>({x:c.root.position.x+(c.axis?offset:0),z:c.root.position.z+(c.axis?0:offset),hx:c.axis?.725:(i===1?.9:.84),hz:c.axis?(i===1?.9:.84):.725,height:i===1?1.3:.89}))),...pedestrians.map(p=>({x:p.root.position.x,z:p.root.position.z,hx:.35,hz:.35,height:1.7}))]});}scene.render();
 stats.textContent="ROADVERSE · Phase 11.4 / 14.5\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
