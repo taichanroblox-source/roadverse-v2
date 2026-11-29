@@ -26,9 +26,16 @@ async function start(){
  const model=createSedan(scene,shadows);const car=model.root;let steering=0,previousSpeed=0,visualPitch=0,visualRoll=0;
  const chassis=MeshBuilder.CreateBox("vehicle collider",{width:1.8,height:.65,depth:4.5},scene);chassis.position.set(0,.65,0);chassis.isVisible=false;chassis.rotationQuaternion=Quaternion.Identity();
  const vehicle=new PhysicsAggregate(chassis,PhysicsShapeType.BOX,{mass:1000,friction:.35,restitution:.1},scene);
+ const detachable=car.getChildMeshes().filter(m=>/bumper|headlamp|tail lamp|grille/.test(m.name));
+ const debris: {mesh:typeof detachable[number];original:Vector3;rotation:Vector3;fall:number}[]=[];
+ document.querySelector("#damage")?.addEventListener("click",()=>{
+ for(const mesh of detachable){if(debris.some(d=>d.mesh===mesh))continue;
+ const original=mesh.position.clone(),rotation=mesh.rotation.clone();mesh.computeWorldMatrix(true);mesh.setParent(null);debris.push({mesh,original,rotation,fall:0});}
+ });
+ document.querySelector("#repair")?.addEventListener("click",()=>{for(const d of debris){d.mesh.parent=car;d.mesh.rotationQuaternion=null;d.mesh.position.copyFrom(d.original);d.mesh.rotation.copyFrom(d.rotation);}debris.length=0;});
  const keys=new Set<string>();window.addEventListener("keydown",e=>{keys.add(e.code);if(["KeyW","KeyA","KeyS","KeyD","Space"].includes(e.code))e.preventDefault();});window.addEventListener("keyup",e=>keys.delete(e.code));window.addEventListener("blur",()=>keys.clear());
  scene.onBeforeRenderObservable.add(()=>{
- const dt=Math.min(.05,engine.getDeltaTime()/1000);
+ const dt=Math.min(.05,engine.getDeltaTime()/1000);for(const d of debris){d.fall+=dt*2;d.mesh.position.y=Math.max(.08,d.mesh.position.y-d.fall*dt);}
  const forward=Vector3.TransformNormal(Vector3.Forward(),chassis.computeWorldMatrix(true)).normalize();
  const v=vehicle.body.getLinearVelocity();const speed=Vector3.Dot(v,forward);
  const throttle=Number(keys.has("KeyW"))-Number(keys.has("KeyS"));
