@@ -5,6 +5,7 @@ export type Beam={a:number;b:number;rest:number;original:number; stiffness:numbe
 export type Wheel={mount:number;x:number;y:number;z:number;vy:number;spin:number;load:number;compression:number;grounded:boolean;angle:number};
 export class SoftBody {
  damage=[0,0,0,0];
+ engineHealth=1; tireHealth=[1,1,1,1];
  dents:{x:number;z:number;nx:number;nz:number;depth:number;radius:number}[]=[];
  private agents:Collider[]=[];
  setAgents(items:Collider[]){this.agents=items;}
@@ -19,6 +20,9 @@ export class SoftBody {
  const px=Math.max(-1.03,Math.min(1.03,dx*Math.cos(yaw)-dz*Math.sin(yaw))),pz=Math.max(-2.425,Math.min(2.425,dx*Math.sin(yaw)+dz*Math.cos(yaw)));
  const hitX=Math.abs(x)>Math.abs(z)?-Math.sign(x)*1.03:px,hitZ=Math.abs(z)>=Math.abs(x)?-Math.sign(z)*2.425:pz;
  const depth=Math.min(.75,(speed-2)*.034),radius=Math.min(1.6,.48+Math.min(box.hx,box.hz)*.5+Math.min(.35,speed*.012));
+ // Gameplay-only component wear derived from the existing cosmetic damage.
+ this.engineHealth=Math.max(.15,1-this.damage[0]*1.3);
+ this.tireHealth=[2,3,2,3].map((side,i)=>Math.max(.25,1-this.damage[side]*.85-this.damage[i<2?1:0]*.35));
  const old=this.dents.find(d=>Math.hypot(d.x-hitX,d.z-hitZ)<.25&&d.nx*x+d.nz*z>.7);
  if(old)old.depth=Math.min(.75,old.depth+depth);else if(this.dents.length<64)this.dents.push({x:hitX,z:hitZ,nx:x,nz:z,depth,radius});
  }
@@ -28,7 +32,7 @@ export class SoftBody {
 
  reverseTarget=0; reversing=false; throttle=0; brake=0; steer=0; steerTarget=0; throttleTarget=0; rpm=800; gear=1; speed=0;
  nodes:Node[]=[]; beams:Beam[]=[]; wheels:Wheel[]=[];
- reset(){this.damage=[0,0,0,0];this.dents=[];this.nodes=[];this.beams=[];this.wheels=[];this.reverseTarget=0;this.reversing=false;this.rpm=800;this.gear=1;this.speed=0;this.steer=0;this.steerTarget=0;this.throttleTarget=0;this.throttle=0;this.brake=0;
+ reset(){this.engineHealth=1;this.tireHealth=[1,1,1,1];this.damage=[0,0,0,0];this.dents=[];this.nodes=[];this.beams=[];this.wheels=[];this.reverseTarget=0;this.reversing=false;this.rpm=800;this.gear=1;this.speed=0;this.steer=0;this.steerTarget=0;this.throttleTarget=0;this.throttle=0;this.brake=0;
  for(let s=0;s<7;s++)for(let h=0;h<2;h++)for(let w=0;w<3;w++){
  const z=(s-3)*.8; const width=s===0||s===6?.78:.95;
  this.nodes.push({x:(w-1)*width,y:.72+h*(s>=2&&s<=4?1.1:.55),z,vx:0,vy:0,vz:0,mass:h===0?65:25});
@@ -122,7 +126,8 @@ export class SoftBody {
  w.x=n.x;w.z=n.z;
  const length=n.y-w.y;
  const compression=rest-length;
- const force=36000*compression+3200*(w.vy-n.vy);
+ const condition=this.tireHealth[this.wheels.indexOf(w)];
+ const force=(36000*compression+3200*(w.vy-n.vy))*(.7+.3*condition);
  const spring=Math.max(-12000,Math.min(30000,force));
  n.vy+=spring*dt/n.mass;
  w.vy+=(-9.81-spring/mass)*dt;
@@ -130,15 +135,15 @@ export class SoftBody {
  const surface=terrainHeight(w.x,w.z);w.grounded=w.y<=radius+surface;
  w.load=0;
  if(w.grounded){w.load=Math.max(0,-w.vy*mass/dt);w.y=radius+surface;w.vy=0;
- const center=this.steer*Math.min(.65,Math.atan(3.2*8/Math.max(1,this.speed*this.speed))+.12);
+ const center=this.steer*(.65+.35*condition)*Math.min(.65,Math.atan(3.2*8/Math.max(1,this.speed*this.speed))+.12);
  const radiusTurn=3.2/Math.max(.0001,Math.abs(Math.tan(center)));
  const inner=(w.mount===32&&center>0)||(w.mount===30&&center<0);
  w.angle=w.mount>=30?Math.sign(center)*Math.atan(3.2/Math.max(.5,radiusTurn+(inner?-.95:.95))):0;
  const angle=yaw+w.angle,sx=Math.sin(angle),sz=Math.cos(angle);
  const forward=n.vx*sx+n.vz*sz,lateral=n.vx*sz-n.vz*sx;
- const limit=w.load*1.05;
+ const limit=w.load*1.05*condition;
  const speedLimit=this.reversing?5:22.22;
- const powerScale=.55*Math.max(0,Math.min(1,(speedLimit-Math.abs(this.speed))/3));
+ const powerScale=.55*this.engineHealth*Math.max(0,Math.min(1,(speedLimit-Math.abs(this.speed))/3));
  const drive=w.mount<30&&!coasting?powerScale*(this.reversing?-1:1)*(1-brake)*this.throttle*(220+130*Math.sin(Math.min(Math.PI,this.rpm/6500*Math.PI)))*ratios[this.gear-1]*3.1/(2*radius):0;
  const braking=Math.min(Math.abs(forward)*n.mass/dt,brake*limit);
  let longitudinal=drive-Math.sign(forward)*braking-forward*18-Math.sign(forward)*Math.min(Math.abs(forward)*150,w.load*.012);
