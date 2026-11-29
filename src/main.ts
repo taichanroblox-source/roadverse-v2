@@ -262,13 +262,41 @@ for(let i=0;i<30;i++){
  root.rotation.y=axis?dir*Math.PI/2:dir===1?0:Math.PI;
  trafficCars.push({root,axis,lane,dir,s:i<4?25+i*12:-440+((i*97)%880),speed:0});
 }
-const pedestrians:{root:TransformNode;legs:Mesh[];axis:number;lane:number;s:number;dir:number;phase:number}[]=[];
-const skin=new StandardMaterial("pedestrian skin",scene);skin.diffuseColor=new Color3(.66,.48,.35);
-const clothing=new StandardMaterial("pedestrian clothing",scene);clothing.diffuseColor=new Color3(.24,.34,.48);
-for(let i=0;i<24;i++){const root=new TransformNode("pedestrian "+i,scene),axis=i%2,dir=i%4<2?1:-1,lane=(i<4?0:roads[Math.floor(i/2)%5])+(i%3===0?-6.3:6.3);
- npcBox(root,"torso",0,1.12,0,.40,.58,.24,clothing);const head=MeshBuilder.CreateSphere("head",{diameter:.25,segments:8},scene);head.parent=root;head.position.y=1.55;head.material=skin;
- const legs=[-.11,.11].map(x=>npcBox(root,"leg",x,.40,0,.15,.76,.16,npcRubber));for(const x of [-.26,.26])npcBox(root,"arm",x,1.07,0,.12,.52,.13,clothing);
- pedestrians.push({root,legs,axis,lane,s:i<4?12+i*7:-300+(i*73)%600,dir,phase:i});
+const pedestrians:{root:TransformNode;legs:TransformNode[];knees:TransformNode[];arms:TransformNode[];axis:number;lane:number;s:number;dir:number;phase:number}[]=[];
+function personMat(name:string,r:number,g:number,b:number){const mat=new StandardMaterial(name,scene);mat.diffuseColor=new Color3(r,g,b);mat.specularColor=new Color3(.04,.04,.04);return mat;}
+const skins=[personMat("skin warm",.66,.48,.35),personMat("skin light",.84,.66,.53),personMat("skin deep",.36,.23,.17)];
+const clothes=[personMat("navy jacket",.13,.19,.28),personMat("cream shirt",.75,.70,.60),personMat("olive coat",.26,.32,.23),personMat("burgundy shirt",.43,.15,.18)];
+const pants=[personMat("denim",.15,.22,.32),personMat("charcoal trousers",.19,.19,.20)];
+const hair=personMat("hair",.075,.052,.038),eyes=personMat("eyes",.12,.09,.07),eyeWhite=personMat("eye white",.78,.76,.70);
+function oval(parent:TransformNode,name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:StandardMaterial,segments=10){const mesh=MeshBuilder.CreateSphere(name,{diameter:1,segments},scene);mesh.parent=parent;mesh.position.set(x,y,z);mesh.scaling.set(w,h,d);mesh.material=mat;return mesh;}
+function joint(parent:TransformNode,name:string,x:number,y:number,z:number){const j=new TransformNode(name,scene);j.parent=parent;j.position.set(x,y,z);return j;}
+for(let i=0;i<24;i++){
+ const root=new TransformNode("pedestrian "+i,scene),axis=i%2,dir=i%4<2?1:-1,lane=(i<4?0:roads[Math.floor(i/2)%5])+(i%3===0?-6.3:6.3);
+ const skin=skins[i%3],shirt=clothes[i%4],trousers=pants[i%2];root.scaling.setAll(.94+(i%5)*.035);
+ oval(root,"pelvis",0,.89,0,.32,.24,.23,trousers);
+ oval(root,"waist",0,1.05,0,.30,.32,.22,shirt);
+ oval(root,"chest",0,1.29,0,.43,.43,.25,shirt);
+ oval(root,"neck",0,1.49,0,.105,.16,.11,skin);
+ oval(root,"head",0,1.65,0,.205,.275,.21,skin,16);
+ oval(root,"jaw",0,1.58,.025,.165,.13,.17,skin,12);
+ oval(root,"hair crown",0,1.72,-.025,.215,.16,.22,hair,12);
+ oval(root,"hair back",0,1.65,-.075,.20,.21,.09,hair);
+ oval(root,"nose",0,1.65,.105,.038,.057,.048,skin);
+ for(const side of [-1,1]){oval(root,"ear",side*.104,1.65,0,.038,.067,.045,skin);oval(root,"eye",side*.044,1.68,.092,.036,.019,.018,eyeWhite);oval(root,"pupil",side*.044,1.68,.102,.014,.015,.008,eyes);}
+ const legs:TransformNode[]=[],knees:TransformNode[]=[],arms:TransformNode[]=[];
+ for(const side of [-1,1]){
+ const hip=joint(root,"hip",side*.095,.88,0);legs.push(hip);
+ oval(hip,"thigh",0,-.20,0,.165,.44,.18,trousers);
+ const knee=joint(hip,"knee",0,-.40,0);knees.push(knee);
+ oval(knee,"calf",0,-.19,0,.12,.39,.135,trousers);
+ oval(knee,"shoe",0,-.425,.055,.135,.105,.25,npcRubber);
+ const shoulder=joint(root,"shoulder",side*.205,1.39,0);arms.push(shoulder);
+ oval(shoulder,"upper arm",side*.025,-.14,0,.13,.32,.14,shirt);
+ const elbow=joint(shoulder,"elbow",side*.035,-.28,0);elbow.rotation.x=-.12;
+ oval(elbow,"forearm",0,-.12,0,.095,.26,.105,shirt);
+ oval(elbow,"hand",0,-.285,.012,.083,.13,.07,skin);
+ }
+ pedestrians.push({root,legs,knees,arms,axis,lane,s:i<4?12+i*7:-300+(i*73)%600,dir,phase:i});
 }
 let agentSync=0;
 function updateAgents(dt:number){
@@ -284,7 +312,7 @@ function updateAgents(dt:number){
  const x=c.axis?c.s:lateral,z=c.axis?lateral:c.s;c.root.position.set(x,terrainHeight(x,z),z);
  }
  for(const p of pedestrians){const cross=roads.find(v=>(v-p.s)*p.dir>=0&&(v-p.s)*p.dir<8);const q=(time+p.axis*30)%60;const moving=cross===undefined||q<25;p.s+=moving?p.dir*1.25*dt:0;if(Math.abs(p.s)>320)p.s=-p.dir*320;
- const x=p.axis?p.s:p.lane,z=p.axis?p.lane:p.s;p.root.position.set(x,terrainHeight(x,z)+.02,z);p.root.rotation.y=p.axis?p.dir*Math.PI/2:p.dir===1?0:Math.PI;if(moving)p.phase+=dt*7;p.legs.forEach((leg,i)=>leg.rotation.x=moving?Math.sin(p.phase+i*Math.PI)*.35:0);
+ const x=p.axis?p.s:p.lane,z=p.axis?p.lane:p.s;p.root.position.set(x,terrainHeight(x,z)+.02,z);p.root.rotation.y=p.axis?p.dir*Math.PI/2:p.dir===1?0:Math.PI;if(moving)p.phase+=dt*7;p.legs.forEach((leg,i)=>{const swing=moving?Math.sin(p.phase+i*Math.PI):0;leg.rotation.x=swing*.42;p.knees[i].rotation.x=moving?Math.max(0,-swing)*.65:0;p.arms[i].rotation.x=-swing*.32;});
  }
 }
 
@@ -337,5 +365,5 @@ const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.
 if(!cityCollision.blocked(nx,nz,.28)&&!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
 walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),terrainHeight(walkPos.x,walkPos.z)+(thirdPerson?2.2:1.65),walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();updateSignals();updateAgents(frame);agentSync+=frame;if(agentSync>=.05){agentSync=0;worker.postMessage({type:"agents",colliders:[...trafficCars.map(c=>({x:c.root.position.x,z:c.root.position.z,hx:c.axis?2.15:.9,hz:c.axis?.9:2.15,height:1.4})),...pedestrians.map(p=>({x:p.root.position.x,z:p.root.position.z,hx:.35,hz:.35,height:1.7}))]});}scene.render();
-stats.textContent="ROADVERSE · Phase 11.2 / 14.4\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+stats.textContent="ROADVERSE · Phase 11.3 / 14.4\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
