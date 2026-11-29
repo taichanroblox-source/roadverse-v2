@@ -1,3 +1,4 @@
+import {createCommercialDistrict} from "./next-city";
 import {createSedan} from "./next-car";
 import {Engine,Scene,Vector3,ArcRotateCamera,UniversalCamera,HemisphericLight,DirectionalLight,ShadowGenerator,DynamicTexture,MeshBuilder,PBRMaterial,Color3,CubeTexture,DefaultRenderingPipeline,SSAO2RenderingPipeline,HavokPlugin,PhysicsAggregate,PhysicsShapeType,Quaternion} from "@babylonjs/core";
 import HavokPhysics from "@babylonjs/havok";
@@ -24,10 +25,7 @@ async function start(){
  for(let i=-8;i<=8;i++){const stripe=MeshBuilder.CreateBox("lane marking",{width:.12,height:.012,depth:2.5},scene);stripe.position.set(0,.012,i*5);stripe.material=road;}
  const curbMat=new PBRMaterial("concrete",scene);curbMat.albedoColor=new Color3(.45,.45,.43);curbMat.roughness=.85;
  for(const side of [-1,1]){const curb=MeshBuilder.CreateBox("curb",{width:.35,height:.15,depth:90},scene);curb.position.set(side*5,.075,0);curb.material=curbMat;curb.receiveShadows=true;shadows.addShadowCaster(curb);new PhysicsAggregate(curb,PhysicsShapeType.BOX,{mass:0},scene);}
- const buildings=new PBRMaterial("building",scene);buildings.albedoColor=new Color3(.52,.55,.58);buildings.roughness=.8;
- const windows=new PBRMaterial("windows",scene);windows.albedoColor=new Color3(.12,.2,.28);windows.metallic=.4;windows.roughness=.25;
- for(const side of [-1,1])for(let i=0;i<8;i++){const height=4+(i%4)*2;const b=MeshBuilder.CreateBox("building",{width:8,height,depth:8},scene);b.position.set(side*12,height/2,-40+i*11);b.material=buildings;b.receiveShadows=true;shadows.addShadowCaster(b);new PhysicsAggregate(b,PhysicsShapeType.BOX,{mass:0},scene);
- for(let floor=1;floor<height;floor+=2)for(let j=-1;j<=1;j++){const w=MeshBuilder.CreateBox("window",{width:.025,height:.9,depth:1.5},scene);w.position.set(side*7.98,floor,b.position.z+j*2.2);w.material=windows;}}
+ createCommercialDistrict(scene,shadows);
  const trafficMat=new PBRMaterial("traffic",scene);trafficMat.albedoColor=new Color3(.65,.22,.13);trafficMat.metallic=.45;trafficMat.roughness=.35;
  const traffic=Array.from({length:6},(_,i)=>{const m=MeshBuilder.CreateBox("traffic",{width:1.65,height:.85,depth:3.8},scene);m.position.set(i%2?2.5:-2.5,.65,-40+i*14);m.material=trafficMat;return m;});
  let night=false,rain=false;document.querySelector("#night")?.addEventListener("click",()=>{night=!night;sun.intensity=night?.12:2;sky.intensity=night?.18:.65;scene.environmentIntensity=night?.3:1;});
