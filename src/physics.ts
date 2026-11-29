@@ -73,7 +73,8 @@ export class SoftBody {
  const axes=[[1,0],[0,1],[co,-s],[s,co]];
  let depth=Infinity,nx=0,nz=0;
  for(const [x,z] of axes){
- const car=1.06*Math.abs(x*co-z*s)+2.48*Math.abs(x*s+z*co);
+ const width=1.06-Math.min(.18,(this.damage[2]+this.damage[3])*.12),length=2.48-Math.min(.35,(this.damage[0]+this.damage[1])*.22);
+ const car=width*Math.abs(x*co-z*s)+length*Math.abs(x*s+z*co);
  const obstacle=box.hx*Math.abs(x)+box.hz*Math.abs(z);
  const d=(c.x-box.x)*x+(c.z-box.z)*z;
  const overlap=car+obstacle-Math.abs(d);
@@ -95,7 +96,8 @@ export class SoftBody {
  const axes=[[1,0],[0,1],[co,-s],[s,co]];
  let depth=Infinity,nx=0,nz=0;
  for(const [x,z] of axes){
- const car=.93*Math.abs(x*co-z*s)+2.455*Math.abs(x*s+z*co);
+ const width=.93-Math.min(.18,(this.damage[2]+this.damage[3])*.12),length=2.455-Math.min(.35,(this.damage[0]+this.damage[1])*.22);
+ const car=width*Math.abs(x*co-z*s)+length*Math.abs(x*s+z*co);
  const wall=.5*Math.abs(x)+1.5*Math.abs(z);
  const d=dx*x+dz*z,overlap=car+wall-Math.abs(d);
  if(overlap<=0)return;

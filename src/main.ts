@@ -289,12 +289,17 @@ for(const side of [-1,1]){
 }
 const damageMeshes=[...shell.getChildMeshes(true).filter((mesh):mesh is Mesh=>mesh instanceof Mesh&&mesh!==exteriorBody),panel];
 const originalDamageMeshes=damageMeshes.map(mesh=>({mesh,positions:Array.from(mesh.getVerticesData("position")??[]),normals:Array.from(mesh.getVerticesData("normal")??[]),indices:Array.from(mesh.getIndices()??[]),offset:mesh.position.clone(),scale:mesh.scaling.clone()})).filter(item=>item.positions.length>0);
-const looseParts=damageMeshes.filter(mesh=>/lamp housing|mirror|rear bumper insert|grille surround/.test(mesh.name)).map(mesh=>({mesh,original:mesh.position.clone(),rotation:mesh.rotation.clone(),fall:0,loose:false}));
+const looseParts=damageMeshes.filter(mesh=>/lamp housing|mirror|rear bumper insert|grille surround|^front bumper$|^rear bumper$/.test(mesh.name)).map(mesh=>({mesh,parent:mesh.parent,original:mesh.position.clone(),rotation:mesh.rotation.clone(),scale:mesh.scaling.clone(),velocity:new Vector3(),loose:false}));
 function updateLooseParts(dt:number){
  for(const part of looseParts){
- if(!body.dents.length){part.loose=false;part.fall=0;part.mesh.position.copyFrom(part.original);part.mesh.rotation.copyFrom(part.rotation);continue;}
- if(!part.loose)part.loose=body.dents.some(d=>d.depth>.42&&Math.hypot(d.x-part.original.x,d.z-part.original.z)<d.radius*.7);
- if(part.loose){part.fall=Math.min(.65,part.fall+dt*.8);part.mesh.position.y=part.original.y-part.fall;part.mesh.rotation.z=part.rotation.z+part.fall*.9;}
+ if(!body.dents.length){if(part.loose){part.mesh.parent=part.parent;part.mesh.rotationQuaternion=null;part.mesh.position.copyFrom(part.original);part.mesh.rotation.copyFrom(part.rotation);part.mesh.scaling.copyFrom(part.scale);}part.loose=false;continue;}
+ if(!part.loose){
+ const center=part.mesh.getBoundingInfo().boundingBox.center;
+ const x=center.x*part.scale.x+part.original.x,z=center.z*part.scale.z+part.original.z;
+ if(body.dents.some(d=>d.depth>.42&&Math.hypot(d.x-x,d.z-z)<d.radius*.7)){
+ part.mesh.computeWorldMatrix(true);part.mesh.setParent(null);part.velocity.set(0,0,0);part.loose=true;
+ }}
+ if(part.loose){part.velocity.y-=9.81*dt;part.mesh.position.addInPlace(part.velocity.scale(dt));const floor=terrainHeight(part.mesh.position.x,part.mesh.position.z)+.12;if(part.mesh.position.y<floor){part.mesh.position.y=floor;part.velocity.y=0;}}
  }
 }
 let damageKey="";
