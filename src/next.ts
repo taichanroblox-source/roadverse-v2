@@ -1,3 +1,4 @@
+import {createSedan} from "./next-car";
 import {Engine,Scene,Vector3,ArcRotateCamera,HemisphericLight,DirectionalLight,ShadowGenerator,MeshBuilder,PBRMaterial,Color3,CubeTexture,DefaultRenderingPipeline,SSAO2RenderingPipeline,HavokPlugin,PhysicsAggregate,PhysicsShapeType} from "@babylonjs/core";
 import HavokPhysics from "@babylonjs/havok";
 async function start(){
@@ -22,9 +23,11 @@ async function start(){
  for(let i=-8;i<=8;i++){const stripe=MeshBuilder.CreateBox("lane marking",{width:.12,height:.012,depth:2.5},scene);stripe.position.set(0,.012,i*5);stripe.material=road;}
  const curbMat=new PBRMaterial("concrete",scene);curbMat.albedoColor=new Color3(.45,.45,.43);curbMat.roughness=.85;
  for(const side of [-1,1]){const curb=MeshBuilder.CreateBox("curb",{width:.35,height:.15,depth:90},scene);curb.position.set(side*5,.075,0);curb.material=curbMat;curb.receiveShadows=true;shadows.addShadowCaster(curb);new PhysicsAggregate(curb,PhysicsShapeType.BOX,{mass:0},scene);}
- const box=MeshBuilder.CreateBox("physics test",{size:1},scene);box.position.y=4;const paint=new PBRMaterial("test paint",scene);paint.albedoColor=new Color3(.08,.2,.4);paint.metallic=.6;paint.roughness=.23;box.material=paint;shadows.addShadowCaster(box);
+ createSedan(scene,shadows);
+ camera.setTarget(new Vector3(0,.8,0));
+ const box=MeshBuilder.CreateBox("physics test",{size:1},scene);box.position.set(4,4,0);const paint=new PBRMaterial("test paint",scene);paint.albedoColor=new Color3(.08,.2,.4);paint.metallic=.6;paint.roughness=.23;box.material=paint;shadows.addShadowCaster(box);
  const rigid=new PhysicsAggregate(box,PhysicsShapeType.BOX,{mass:10,restitution:.3},scene);
- document.querySelector("#drop")?.addEventListener("click",()=>{rigid.body.disablePreStep=false;box.position.set(0,4,0);rigid.body.setLinearVelocity(Vector3.Zero());rigid.body.setAngularVelocity(Vector3.Zero());});
+ document.querySelector("#drop")?.addEventListener("click",()=>{rigid.body.disablePreStep=false;box.position.set(4,4,0);rigid.body.setLinearVelocity(Vector3.Zero());rigid.body.setAngularVelocity(Vector3.Zero());});
  engine.runRenderLoop(()=>{scene.render();const status=document.querySelector("#status");if(status)status.textContent=engine.getFps().toFixed(0)+" FPS";});window.addEventListener("resize",()=>engine.resize());
 }
 start().catch(e=>{document.querySelector("#status")!.textContent=String(e);});

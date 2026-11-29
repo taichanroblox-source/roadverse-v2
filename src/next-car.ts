@@ -1,0 +1,24 @@
+import {Scene,ShadowGenerator,TransformNode,Mesh,MeshBuilder,VertexData,Vector3,PBRMaterial,Color3} from "@babylonjs/core";
+export function createSedan(scene:Scene,shadows:ShadowGenerator){
+ const root=new TransformNode("Next sedan",scene);
+ function mat(name:string,r:number,g:number,b:number,metal:number,rough:number){const m=new PBRMaterial(name,scene);m.albedoColor=new Color3(r,g,b);m.metallic=metal;m.roughness=rough;return m;}
+ const paint=mat("deep blue clearcoat",.045,.12,.24,.65,.23);paint.clearCoat.isEnabled=true;paint.clearCoat.intensity=1;
+ const glass=mat("dark glazing",.025,.045,.065,.35,.12),rubber=mat("rubber",.018,.018,.018,0,.9),alloy=mat("alloy",.65,.68,.72,.8,.25),black=mat("trim",.025,.025,.025,.1,.6),white=mat("headlamp",.8,.9,1,.2,.18),red=mat("tail lamp",.55,.015,.02,.2,.22);
+ white.emissiveColor=new Color3(.25,.3,.4);red.emissiveColor=new Color3(.35,.01,.01);
+ function attach(m:Mesh,material:PBRMaterial){m.parent=root;m.material=material;m.receiveShadows=true;shadows.addShadowCaster(m);return m;}
+ function box(name:string,x:number,y:number,z:number,w:number,h:number,d:number,material:PBRMaterial){const m=attach(MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene),material);m.position.set(x,y,z);return m;}
+ // Independent curved panels sampled from a shared longitudinal surface.
+ const profile=[[-2.4,.79,.65],[-2.15,.95,.82],[-1.5,1.01,.91],[-.7,.97,.91],[.7,.97,.88],[1.5,1.01,.82],[2.15,.94,.68],[2.4,.78,.57]];
+ function panel(name:string,start:number,end:number,a0:number,a1:number,material:PBRMaterial){const p:number[]=[],ix:number[]=[],n:number[]=[];const rows=64,cols=48;
+ for(let i=0;i<=rows;i++){const z=start+(end-start)*i/rows;let k=0;while(k<profile.length-2&&z>profile[k+1][0])k++;const t=(z-profile[k][0])/(profile[k+1][0]-profile[k][0]);const w=profile[k][1]*(1-t)+profile[k+1][1]*t,top=profile[k][2]*(1-t)+profile[k+1][2]*t;
+ for(let j=0;j<=cols;j++){const a=a0+(a1-a0)*j/cols;const x=w*Math.sign(Math.cos(a))*Math.pow(Math.abs(Math.cos(a)),.45);let y=.48+(top-.48)*Math.sign(Math.sin(a))*Math.pow(Math.abs(Math.sin(a)),.5);const d=Math.min(Math.abs(z-1.48),Math.abs(z+1.48));if(Math.abs(x)>.76&&d<.38&&y<.55)y=Math.max(y,.34+Math.sqrt(.38*.38-d*d));p.push(x,y,z);}}
+ for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){const a=i*(cols+1)+j,b=a+cols+1;ix.push(a,a+1,b,a+1,b+1,b);}
+ VertexData.ComputeNormals(p,ix,n);const m=new Mesh(name,scene),v=new VertexData();v.positions=p;v.indices=ix;v.normals=n;v.applyToMesh(m);material.backFaceCulling=false;attach(m,material);}
+ for(const [name,z0,z1] of [["rear bumper",-2.4,-2.08],["rear quarter",-2.08,-.85],["rear door",-.85,0],["front door",0,.9],["front fender",.9,2.08],["front bumper",2.08,2.4]] as [string,number,number][]){panel("left "+name,z0,z1,Math.PI/2,Math.PI*1.5,paint);panel("right "+name,z0,z1,-Math.PI/2,Math.PI/2,paint);}
+ const cabin=attach(MeshBuilder.CreateSphere("glazed cabin",{diameter:1,segments:64},scene),glass);cabin.scaling.set(1.55,.94,2.6);cabin.position.set(0,.88,-.15);
+ const roof=attach(MeshBuilder.CreateSphere("roof",{diameter:1,segments:64},scene),paint);roof.scaling.set(1.42,.14,1.65);roof.position.set(0,1.33,-.22);
+ box("front grille",0,.47,2.41,1.12,.22,.045,black);
+ for(let j=0;j<9;j++)box("grille slat",0,.38+j*.022,2.44,1.05,.008,.018,alloy);
+ for(const side of [-1,1]){box("headlamp",side*.62,.64,2.26,.46,.09,.16,white);box("tail lamp",side*.62,.76,-2.24,.48,.085,.16,red);for(const z of [-1.48,1.48]){const tire=attach(MeshBuilder.CreateCylinder("tire",{diameter:.72,height:.24,tessellation:96},scene),rubber);tire.rotation.z=Math.PI/2;tire.position.set(side*.91,.36,z);const rim=attach(MeshBuilder.CreateCylinder("rim",{diameter:.49,height:.025,tessellation:64},scene),alloy);rim.rotation.z=Math.PI/2;rim.position.set(side*1.04,.36,z);for(let j=0;j<10;j++){const a=j*Math.PI/5;const spoke=box("spoke",side*1.058,.36+Math.sin(a)*.12,z+Math.cos(a)*.12,.025,.045,.22,black);spoke.rotation.x=-a;}}}
+ return root;
+}
