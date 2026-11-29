@@ -223,27 +223,29 @@ toggle.onclick=()=>{showSkeleton=!showSkeleton;toggle.textContent=showSkeleton?"
 const worker=new Worker(new URL("./physics.worker.ts",import.meta.url),{type:"module"});
 const cityCollision=new CollisionGrid(cityColliders);worker.postMessage({type:"world",colliders:cityColliders});
 // Permanent visual deformation, updated only when damage changes.
-const damageMeshes=[exteriorBody,glazing,panel];
-const originalDamageMeshes=damageMeshes.map(mesh=>({mesh,positions:Array.from(mesh.getVerticesData("position")!),normals:Array.from(mesh.getVerticesData("normal")!),indices:Array.from(mesh.getIndices()!)}));
+// Shared deformation field for body and all attached exterior geometry.
+// Reference concept: Rigs of Rods FlexBody; implementation written independently.
+const damageMeshes=[...shell.getChildMeshes(true).filter((mesh):mesh is Mesh=>mesh instanceof Mesh),panel];
+const originalDamageMeshes=damageMeshes.map(mesh=>({mesh,positions:Array.from(mesh.getVerticesData("position")??[]),normals:Array.from(mesh.getVerticesData("normal")??[]),indices:Array.from(mesh.getIndices()??[]),offset:mesh.position.clone(),scale:mesh.scaling.clone()})).filter(item=>item.positions.length>0);
 let damageKey="";
 function updateDamage(){
  const key=body.damage.join(",");if(key===damageKey)return;damageKey=key;
+ const clean=body.damage.every(d=>d===0);
  for(const item of originalDamageMeshes){
  const v=item.positions.slice(),isDoor=item.mesh===panel;
+ const ox=isDoor?.96:item.offset.x,oy=isDoor?.04:item.offset.y,oz=isDoor?.92:item.offset.z;
+ const sx=item.scale.x,sy=item.scale.y,sz=item.scale.z;
  for(let i=0;i<v.length;i+=3){
- const x=v[i]+(isDoor?.96:0),z=v[i+2]+(isDoor?.92:0);
- const front=Math.pow(Math.max(0,z/2.425),3),rear=Math.pow(Math.max(0,-z/2.425),3);
- const right=Math.pow(Math.max(0,x/1.03),3),left=Math.pow(Math.max(0,-x/1.03),3);
- v[i+2]+=-body.damage[0]*front+body.damage[1]*rear;
- v[i]+=-body.damage[2]*right+body.damage[3]*left;
- const end=body.damage[0]*front+body.damage[1]*rear;
- const side=body.damage[2]*right+body.damage[3]*left;
+ const x=v[i]*sx+ox,z=v[i+2]*sz+oz;
+ const front=Math.pow(Math.min(1.1,Math.max(0,z/2.425)),3),rear=Math.pow(Math.min(1.1,Math.max(0,-z/2.425)),3);
+ const right=Math.pow(Math.min(1.1,Math.max(0,x/1.03)),3),left=Math.pow(Math.min(1.1,Math.max(0,-x/1.03)),3);
+ const end=body.damage[0]*front+body.damage[1]*rear,side=body.damage[2]*right+body.damage[3]*left;
  const fold=Math.sin(z*11+x*4)*.16+Math.sin(z*5-x*8)*.10;
- v[i+1]+=end*(fold-.12)+side*(Math.sin(z*8)*.18-.08);
- v[i]+=end*Math.sin(z*7+x*5)*.15;
- v[i+2]+=side*Math.sin(z*9)*.12;
+ v[i+2]+=(-body.damage[0]*front+body.damage[1]*rear+side*Math.sin(z*9)*.12)/sz;
+ v[i]+=(-body.damage[2]*right+body.damage[3]*left+end*Math.sin(z*7+x*5)*.15)/sx;
+ v[i+1]+=(end*(fold-.12)+side*(Math.sin(z*8)*.18-.08))/sy;
  }
- const normals:number[]=[];if(body.damage.every(d=>d===0))normals.push(...item.normals);else VertexData.ComputeNormals(v,item.indices,normals);
+ const normals:number[]=[];if(clean)normals.push(...item.normals);else VertexData.ComputeNormals(v,item.indices,normals);
  item.mesh.setVerticesData("position",v,true);item.mesh.setVerticesData("normal",normals,true);item.mesh.refreshBoundingInfo();
  }
 }
@@ -336,5 +338,5 @@ const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.
 if(!cityCollision.blocked(nx,nz,.28)&&!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
 walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),terrainHeight(walkPos.x,walkPos.z)+(thirdPerson?2.2:1.65),walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();updateSignals();updateAgents(frame);scene.render();
-stats.textContent="ROADVERSE · Phase 11.1.1 / 14.1\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+stats.textContent="ROADVERSE · Phase 11.1.1 / 14.2\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
