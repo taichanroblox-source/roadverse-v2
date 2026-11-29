@@ -7,8 +7,17 @@ const camera=new ArcRotateCamera("orbit",-Math.PI/3,Math.PI/3,12,new Vector3(0,1
 const sky=new HemisphericLight("sky",new Vector3(0,1,0),scene);sky.intensity=1.05;sky.groundColor=new Color3(.23,.25,.29);
 scene.clearColor=new Color4(.65,.78,.91,1);
 scene.environmentTexture=CubeTexture.CreateFromPrefilteredData("https://assets.babylonjs.com/environments/environmentSpecular.env",scene);scene.environmentIntensity=.85;
-const sun=new DirectionalLight("sun",new Vector3(-.6,-1,.45),scene);sun.position.set(15,25,-12);sun.intensity=1.8;
-const shadows=new ShadowGenerator(2048,sun);shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=24;
+const sun=new DirectionalLight("sun",new Vector3(0,-1,0),scene);sun.intensity=1.8;
+sun.shadowFrustumSize=160;sun.shadowMinZ=1;sun.shadowMaxZ=260;sun.autoUpdateExtends=false;
+const shadows=new ShadowGenerator(2048,sun);shadows.usePercentageCloserFiltering=true;shadows.bias=.0005;shadows.normalBias=.025;
+const solarDisc=MeshBuilder.CreateSphere("visible sun",{diameter:18,segments:24},scene);
+const solarMat=new StandardMaterial("solar disc",scene);solarMat.disableLighting=true;solarMat.emissiveColor=new Color3(1,.92,.65);solarDisc.material=solarMat;solarDisc.isPickable=false;
+let solarElevation=42;const solarAzimuth=135*Math.PI/180;
+const solarControl=document.createElement("input");solarControl.type="range";solarControl.min="8";solarControl.max="85";solarControl.value="42";solarControl.setAttribute("aria-label","Sun elevation");
+const solarLabel=document.createElement("label");solarLabel.textContent="Sun elevation: 42° ";solarLabel.append(solarControl);document.querySelector("#debug")!.append(solarLabel);
+solarControl.oninput=()=>{solarElevation=Number(solarControl.value);solarLabel.firstChild!.textContent="Sun elevation: "+solarElevation+"° ";};
+function updateSun(){const e=solarElevation*Math.PI/180;const toward=new Vector3(Math.sin(solarAzimuth)*Math.cos(e),Math.sin(e),Math.cos(solarAzimuth)*Math.cos(e));const focus=scene.activeCamera?.globalPosition??Vector3.Zero();sun.direction.copyFrom(toward.scale(-1));sun.position.copyFrom(new Vector3(focus.x,0,focus.z).add(toward.scale(110)));solarDisc.position.copyFrom(focus.add(toward.scale(450)));sun.intensity=1.8*Math.sqrt(Math.sin(e));}
+
 const pipeline=new DefaultRenderingPipeline("cinematic",true,scene,[camera]);pipeline.fxaaEnabled=true;pipeline.imageProcessingEnabled=true;pipeline.imageProcessing.contrast=1.02;pipeline.imageProcessing.exposure=1.05;pipeline.imageProcessing.toneMappingEnabled=true;
 // Flat world: the existing physics ground is y=0.
 const ground=MeshBuilder.CreateGround("terrain",{width:2400,height:2400},scene);
@@ -47,7 +56,7 @@ for(let k=0;k<5;k++){tree(x+10,z+20+k*29);tree(x+20+k*29,z+10);}
 const lotX=x+80,lotZ=z+145;block("parking lot",lotX,.012,lotZ,45,.024,15,roadMat);for(let k=0;k<14;k++)block("parking stripe",lotX-20+k*3,.03,lotZ,.10,.015,5,white);
 }
 for(const x of roads)for(let z=-440;z<=440;z+=40){if(roads.some(v=>Math.abs(z-v)<15))continue;cityColliders.push({x:x+7,z,hx:.065,hz:.065,height:6});block("streetlight pole",x+7,3,z,.13,6,.13,poleMat);block("streetlight arm",x+5.8,6,z,2.5,.13,.13,poleMat);block("streetlight head",x+4.7,5.92,z,.55,.14,.32,frameMat);}
-for(const [mat,meshes] of cityBatches){const merged=Mesh.MergeMeshes(meshes,true,true);if(merged){merged.material=mat;merged.receiveShadows=true;merged.freezeWorldMatrix();}}
+for(const [mat,meshes] of cityBatches){const merged=Mesh.MergeMeshes(meshes,true,true);if(merged){merged.material=mat;merged.receiveShadows=true;merged.freezeWorldMatrix();shadows.addShadowCaster(merged);}}
 
 const grid:Vector3[][]=[];for(let i=-25;i<=25;i++){grid.push([new Vector3(i,.01,-25),new Vector3(i,.01,25)],[new Vector3(-25,.01,i),new Vector3(25,.01,i)]);}MeshBuilder.CreateLineSystem("grid",{lines:grid},scene).isVisible=false;
 const obstacle=MeshBuilder.CreateBox("testBlock",{width:1,height:1.5,depth:3},scene);obstacle.position.set(3.5,.75,0);const obstacleMat=new StandardMaterial("obstacle",scene);obstacleMat.diffuseColor=new Color3(.45,.48,.52);obstacle.material=obstacleMat;obstacle.receiveShadows=true;shadows.addShadowCaster(obstacle);
@@ -235,6 +244,6 @@ const nx=walkPos.x+(Math.sin(yaw)*f+Math.cos(yaw)*s)*scale,nz=walkPos.z+(Math.co
 const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.z),dx=nx-c.x,dz=nz-c.z;
 if(!cityCollision.blocked(nx,nz,.28)&&!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.position.set(walkPos.x,.85,walkPos.z);avatar.isVisible=thirdPerson;
-walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;scene.render();
-stats.textContent="ROADVERSE · Phase 10.2.2\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
+walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),thirdPerson?2.2:1.65,walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();scene.render();
+stats.textContent="ROADVERSE · Phase 10.3\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
