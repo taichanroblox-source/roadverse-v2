@@ -39,7 +39,7 @@ async function start(){
  scene.postProcessRenderPipelineManager.detachCamerasFromRenderPipeline("ambient occlusion",camera);
  scene.activeCamera=next;
  if(!insideView){camera.attachControl(canvas,true);scene.postProcessRenderPipelineManager.attachCamerasToRenderPipeline("ambient occlusion",camera);}
- canvas.focus();});let steering=0,previousSpeed=0,visualPitch=0,visualRoll=0;
+ canvas.focus();});let steering=0,previousSpeed=0,visualPitch=0,visualRoll=0;const wheelTravel=[0,0,0,0];
  const chassis=MeshBuilder.CreateBox("vehicle collider",{width:1.8,height:.65,depth:4.5},scene);chassis.position.set(0,.65,0);chassis.isVisible=false;chassis.rotationQuaternion=Quaternion.Identity();
  const vehicle=new PhysicsAggregate(chassis,PhysicsShapeType.BOX,{mass:1000,friction:.35,restitution:.1},scene);
  const detachable=car.getChildMeshes().filter(m=>/bumper|headlamp|tail lamp|grille/.test(m.name));
@@ -57,11 +57,13 @@ async function start(){
  for(const m of traffic){m.position.z+=(m.position.x>0?1:-1)*4*dt;if(m.position.z>45)m.position.z=-45;if(m.position.z< -45)m.position.z=45;}if(osc&&audio)osc.frequency.setTargetAtTime(45+Math.abs(speed)*5,audio.currentTime,.1);
  const throttle=Number(keys.has("KeyW"))-Number(keys.has("KeyS"));
  const steer=Number(keys.has("KeyD"))-Number(keys.has("KeyA"));steering+=(steer-steering)*Math.min(1,dt*6);
- const target=Math.max(-5,Math.min(12,speed+throttle*5*dt));
- const desired=forward.scale(keys.has("Space")?speed*.8:target*(throttle?1:Math.pow(.85,dt)));
+ const brake=keys.has("Space");
+ const target=brake?0:throttle>0?12:throttle<0?-5:0;
+ const blend=1-Math.exp(-dt*(brake?5:throttle?0.8:.25));
+ const desired=Vector3.Lerp(new Vector3(v.x,0,v.z),forward.scale(target),blend);
  vehicle.body.setLinearVelocity(new Vector3(desired.x,v.y,desired.z));
  vehicle.body.setAngularVelocity(new Vector3(0,steering*Math.min(1,Math.abs(speed)/2)*Math.sign(speed),0));
- car.position.copyFrom(chassis.position);car.position.y-=.325;visualPitch+=(Math.max(-.035,Math.min(.035,-(speed-previousSpeed)*.035))-visualPitch)*Math.min(1,dt*5);previousSpeed=speed;visualRoll+=(steering*Math.min(.035,Math.abs(speed)*.003)-visualRoll)*Math.min(1,dt*5);car.rotationQuaternion=chassis.rotationQuaternion!.multiply(Quaternion.RotationYawPitchRoll(0,visualPitch,visualRoll));for(const w of model.wheels){w.pivot.rotation.y=w.front?steering*.38:0;w.spin.rotation.x+=speed*dt/.36;}const meter=document.querySelector("#speed");if(meter)meter.textContent=Math.round(Math.abs(speed)*3.6)+" km/h";
+ car.position.copyFrom(chassis.position);car.position.y-=.325;visualPitch+=(Math.max(-.035,Math.min(.035,-(speed-previousSpeed)*.035))-visualPitch)*Math.min(1,dt*5);previousSpeed=speed;visualRoll+=(steering*Math.min(.035,Math.abs(speed)*.003)-visualRoll)*Math.min(1,dt*5);car.rotationQuaternion=chassis.rotationQuaternion!.multiply(Quaternion.RotationYawPitchRoll(0,visualPitch,visualRoll));for(const [i,w] of model.wheels.entries()){w.pivot.rotation.y=w.front?steering*.38:0;w.spin.rotation.x+=speed*dt/.36;const pose=.36+Math.sin(w.spin.rotation.x*2+i)*Math.min(.012,Math.abs(speed)*.001);wheelTravel[i]+=(pose-.36-wheelTravel[i])*Math.min(1,dt*9);w.pivot.position.y=.36+wheelTravel[i];}const meter=document.querySelector("#speed");if(meter)meter.textContent=Math.round(Math.abs(speed)*3.6)+" km/h";
  if(!insideView)camera.target=Vector3.Lerp(camera.target,car.position.add(new Vector3(0,.8,0)),Math.min(1,dt*6));
  });
 
