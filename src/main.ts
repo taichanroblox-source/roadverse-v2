@@ -209,12 +209,12 @@ const panel=new Mesh("curved driver door",scene);panel.parent=door;panel.materia
  const source=exteriorBody.getVerticesData("position")!;
  // Calculate normals on the complete continuous surface before splitting the door.
  const fullIndices:number[]=[],normal:number[]=[];
- const ring=64,ringRows=source.length/3/ring;
+ const ring=96,ringRows=source.length/3/ring;
  for(let i=0;i<ringRows-1;i++)for(let j=0;j<ring;j++){const a=i*ring+j,b=i*ring+(j+1)%ring,c=a+ring,d=b+ring;fullIndices.push(a,b,c,b,d,c);}
  VertexData.ComputeNormals(source,fullIndices,normal);
  exteriorBody.setVerticesData("normal",normal);
  const positions:number[]=[],normals:number[]=[],indices:number[]=[];
- const count=64,rows=source.length/3/count;
+ const count=96,rows=source.length/3/count;
  for(let i=0;i<rows-1;i++)for(let j=0;j<count;j++){
  const a=i*count+j,b=i*count+(j+1)%count,c=a+count,d=b+count;
  const z=(source[a*3+2]+source[c*3+2])/2;
@@ -238,6 +238,14 @@ const cityCollision=new CollisionGrid(cityColliders);worker.postMessage({type:"w
 // Reference concept: Rigs of Rods FlexBody; implementation written independently.
 const damageMeshes=[...shell.getChildMeshes(true).filter((mesh):mesh is Mesh=>mesh instanceof Mesh),panel];
 const originalDamageMeshes=damageMeshes.map(mesh=>({mesh,positions:Array.from(mesh.getVerticesData("position")??[]),normals:Array.from(mesh.getVerticesData("normal")??[]),indices:Array.from(mesh.getIndices()??[]),offset:mesh.position.clone(),scale:mesh.scaling.clone()})).filter(item=>item.positions.length>0);
+const looseParts=damageMeshes.filter(mesh=>/lamp housing|mirror|rear bumper insert|grille surround/.test(mesh.name)).map(mesh=>({mesh,original:mesh.position.clone(),rotation:mesh.rotation.clone(),fall:0,loose:false}));
+function updateLooseParts(dt:number){
+ for(const part of looseParts){
+ if(!body.dents.length){part.loose=false;part.fall=0;part.mesh.position.copyFrom(part.original);part.mesh.rotation.copyFrom(part.rotation);continue;}
+ if(!part.loose)part.loose=body.dents.some(d=>d.depth>.42&&Math.hypot(d.x-part.original.x,d.z-part.original.z)<d.radius*.7);
+ if(part.loose){part.fall=Math.min(.65,part.fall+dt*.8);part.mesh.position.y=part.original.y-part.fall;part.mesh.rotation.z=part.rotation.z+part.fall*.9;}
+ }
+}
 let damageKey="";
 function updateDamage(){
  const key=JSON.stringify(body.dents);if(key===damageKey)return;damageKey=key;
@@ -381,6 +389,6 @@ const nx=walkPos.x+(Math.sin(yaw)*f+Math.cos(yaw)*s)*scale,nz=walkPos.z+(Math.co
 const c=pos(19),heading=pos(31).subtract(pos(7)),a=Math.atan2(heading.x,heading.z),dx=nx-c.x,dz=nz-c.z;
 if(!cityCollision.blocked(nx,nz,.28)&&!(Math.abs(nx-3.5)<.8&&Math.abs(nz)<1.8)&&!(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.2&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.7)){walkPos.x=nx;walkPos.z=nz;}
 avatar.isVisible=false;playerPerson.root.position.set(walkPos.x,terrainHeight(walkPos.x,walkPos.z),walkPos.z);playerPerson.root.rotation.y=yaw;animatePerson(playerPerson,!!(f||s),frame);
-walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),terrainHeight(walkPos.x,walkPos.z)+(thirdPerson?2.2:1.65),walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}playerPerson.root.setEnabled(walking&&thirdPerson);glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();updateSignals();updateAgents(frame);agentSync+=frame;if(agentSync>=.05){agentSync=0;worker.postMessage({type:"agents",colliders:[...trafficCars.flatMap(c=>[-1.45,0,1.45].map((offset,i)=>({x:c.root.position.x+(c.axis?offset:0),z:c.root.position.z+(c.axis?0:offset),hx:c.axis?.725:(i===1?.9:.84),hz:c.axis?(i===1?.9:.84):.725,height:i===1?1.3:.89}))),...pedestrians.map(p=>({x:p.root.position.x,z:p.root.position.z,hx:.35,hz:.35,height:1.7}))]});}scene.render();
+walker.position.set(walkPos.x-(thirdPerson?Math.sin(yaw)*3:0),terrainHeight(walkPos.x,walkPos.z)+(thirdPerson?2.2:1.65),walkPos.z-(thirdPerson?Math.cos(yaw)*3:0));}playerPerson.root.setEnabled(walking&&thirdPerson);glass.alpha=scene.activeCamera===cockpit?.12:.98;updateSun();updateSignals();updateAgents(frame);agentSync+=frame;if(agentSync>=.05){agentSync=0;worker.postMessage({type:"agents",colliders:[...trafficCars.flatMap(c=>[-1.45,0,1.45].map((offset,i)=>({x:c.root.position.x+(c.axis?offset:0),z:c.root.position.z+(c.axis?0:offset),hx:c.axis?.725:(i===1?.9:.84),hz:c.axis?(i===1?.9:.84):.725,height:i===1?1.3:.89}))),...pedestrians.map(p=>({x:p.root.position.x,z:p.root.position.z,hx:.35,hz:.35,height:1.7}))]});}updateLooseParts(frame);scene.render();
 stats.textContent="ROADVERSE · Phase 11.4 / 14.5\nFPS: "+engine.getFps().toFixed(1)+"\nPhysics target: 120 Hz\nTicks: "+ticks+"\nWorker batch: "+physicsMs.toFixed(2)+" ms\nSnapshot age: "+(performance.now()-last).toFixed(0)+" ms\nNodes: "+body.nodes.length+" / Beams: "+body.beams.length+"\nMax strain: "+(body.maxStrain*100).toFixed(1)+"%\nPermanent deformation: "+(body.permanentDeformation*100).toFixed(1)+"%\nBroken beams: "+body.brokenCount+"\nSpeed: "+(body.speed*3.6).toFixed(1)+" km/h\nRPM: "+body.rpm.toFixed(0)+" / Gear: "+(body.reversing?"R":body.gear)+"\nSteer input: "+body.steer.toFixed(2)+" / Front angle: "+(body.wheels[2].angle*180/Math.PI).toFixed(1)+"°\nGrounded wheels: "+body.wheels.filter(w=>w.grounded).length+"/4\nWorker: "+(failure||(!ready?"waiting":paused?"paused":"running"));});
 window.addEventListener("resize",()=>engine.resize());window.addEventListener("pagehide",e=>{if(!e.persisted)worker.terminate();});
